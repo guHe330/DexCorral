@@ -59,7 +59,7 @@ Wallpaper above: **Matrix Rain Customizeable**, courtesy of Lively.
 - Organize desktop icons into movable, resizable Corrals.
 - Per-Corral position lock against accidental moves, and **Undo Last Move** for the ones that happen anyway.
 - Small, medium, large, and details views.
-- Catch-all Corral for new desktop items.
+- Catch-all Corral for new desktop items, and tabs that receive new files by extension (`pdf; docx`).
 - Multi-monitor and resolution-aware layouts.
 - Pause from the tray menu: all Corrals step aside and the plain desktop is back, without restarting Explorer.
 - One settings window for language, update check, the Quick-Hide hotkey and debug logs.

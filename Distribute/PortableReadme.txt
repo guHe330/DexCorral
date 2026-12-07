@@ -38,6 +38,8 @@ Desktop Organization
   visible icons to remove gaps left by hidden ones.
 * Catch-All System: Automatically capture new desktop items into a designated
   Corral to prevent clutter.
+* New Files by Extension: A tab can list extensions (pdf; docx), and new
+  desktop files with one of them go straight to that tab.
 * Persistence: Your Corral layout and icon assignments are saved and restored
   automatically.
 
