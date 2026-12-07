@@ -43,13 +43,13 @@ Reviews happen roughly once a week.
 
 Before a pull request can be merged, you need to sign the [Contributor License Agreement](CLA.md): three lines, and you keep your copyright.
 
-This is a one-time, automated step. When you open your first pull request, a bot comments with a link. To sign, reply on the pull request with exactly:
+This is a one-time step. To sign, post this comment on your first pull request, exactly as written:
 
 ```
 I have read the CLA Document and I hereby sign the CLA
 ```
 
-Your signature is recorded in `signatures/version1/cla.json` and covers all your future contributions, so you will not be asked again.
+The maintainer checks for it before merging. Your comment is the record and covers all your future contributions, so you will not be asked again.
 
 If you contribute as part of your job, make sure your employer permits it.
 
