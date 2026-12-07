@@ -4,6 +4,8 @@ All notable changes to DexCorral will be documented in this file. Format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
 ### Added
 - **New Files by Extension...** in the tab menu: a tab can list extensions such as `pdf; docx`, and new desktop files with one of them go straight to that tab instead of the Catch-All. Folders and shortcuts are not sent by extension. ([#179](https://github.com/guHe330/DexCorral/issues/179))
 
