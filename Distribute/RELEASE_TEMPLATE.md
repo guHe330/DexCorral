@@ -69,15 +69,7 @@ The zip contains:
 <!-- Per-release, not cumulative: list only the changes since the last tag.
      Emptied after each release ships. -->
 
-- **New Files by Extension...** in the tab menu: a tab can list extensions such as `pdf; docx`, and new desktop files with one of them go straight to that tab.
-- The desktop's **Sort by** and **Auto arrange icons** keep working in every Windows language and after a Windows update renumbers them; auto-arrange keeps the last Sort by across Explorer restarts.
-- Safer deletion: icons inside Corrals can no longer be selected on the desktop, by **Ctrl+A**, a **Shift** range or an earlier click, so **Delete** cannot reach them.
-- Multi-monitor: Corrals stay on monitors left of or above the main one, come back on screen when a monitor is gone, and rescale spacing, labels and grip on a monitor with different scaling. Icon spacing on such a monitor now matches the desktop grid, so a Corral there can look tighter or wider than before; adjust it in **Appearance**.
-- Drag and drop: an icon dragged out of a Corral onto a desktop folder, app or the Recycle Bin goes to it, the cursor over folder icons in a Corral shows what will really happen, and merging two Corrals asks first.
-- The portable package registered just for you starts at once and at every sign-in; silent install and uninstall no longer stop at a question.
-- Tray notices wait their turn, the tray icon comes back after a taskbar restart, and the update check also runs every 24 hours.
-- The German texts use "Sie" throughout; dialogs have **Alt** access keys, and typing a letter in the menus works again.
-- Many fixes for folder Corrals, the Details view, renaming, hand-edited `config.json` and the documentation.
+- On displays scaled above 100%, the icons in a Corral could overlap after Explorer restarted, until you switched tabs. Corrals now use the monitor's scaling for icon size and spacing from the start.
 
 The complete list is in the [changelog](https://github.com/guHe330/DexCorral/blob/main/docs/CHANGELOG.md).
 

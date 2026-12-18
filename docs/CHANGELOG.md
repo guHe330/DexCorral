@@ -4,6 +4,8 @@ All notable changes to DexCorral will be documented in this file. Format follows
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-18
+
 ### Fixed
 - On displays scaled above 100%, Corral icons could overlap after Explorer restarted until you switched tabs. Corrals now use the monitor's scaling for both icon size and spacing from startup.
 
