@@ -104,10 +104,6 @@ CorralWindow::CorralWindow(const CorralWindowConfig &cfg, HWND demoOwner)
     // Save the full height for roll-up restore
     savedHeight = config.Height;
 
-    // Get icon size and spacing based on view mode (of active tab)
-    iconSize = GetIconSizeForViewMode();
-    UpdateIconSpacingForViewMode();
-
     static bool classRegistered = false;
     if (!classRegistered)
     {
@@ -144,6 +140,11 @@ CorralWindow::CorralWindow(const CorralWindowConfig &cfg, HWND demoOwner)
         (int)config.Left, (int)config.Top,
         (int)config.Width, initialHeight,
         isDemo ? demoOwner : progman, nullptr, GetModuleHandleW(nullptr), this);
+
+    // Dpi() needs the window's monitor. Keep the grid and images at the same
+    // scale from the first paint, including tabs whose files load later.
+    iconSize = GetIconSizeForViewMode();
+    UpdateIconSpacingForViewMode();
 
     if (!isDemo)
     {
@@ -486,6 +487,7 @@ void CorralWindow::LoadFiles()
 {
     // A reload (folder change, desktop change, F5) keeps what the user selected
     const SelectionByFile selected = SaveSelectionByFile();
+    const int previousIconSize = iconSize;
     if (GetActiveTab().IsVirtual)
     {
         LoadVirtualFolderIcons();
@@ -494,6 +496,8 @@ void CorralWindow::LoadFiles()
     {
         LoadIconImages();
     }
+    if (iconSize != previousIconSize)
+        UpdateIconSpacingForViewMode();
     RestoreSelectionByFile(selected);
     CalculateIconLayout();
     UpdateLayeredContent();
