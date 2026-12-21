@@ -1694,7 +1694,11 @@ void CorralWindow::ShowShellContextMenu(int iconIndex, int screenX, int screenY)
             ci.hwnd = hwnd;
             ci.lpVerb = MAKEINTRESOURCEA(cmd - 1);
             ci.nShow = SW_SHOWNORMAL;
+            // Shell dialogs can raise their owner, just like MessageBoxBehind.
+            blockRaise++;
             pContextMenu->InvokeCommand(&ci);
+            blockRaise--;
+            PinToBandTop();
         }
         DestroyMenu(hMenu);
     }
