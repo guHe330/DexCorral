@@ -69,7 +69,7 @@ The zip contains:
 <!-- Per-release, not cumulative: list only the changes since the last tag.
      Emptied after each release ships. -->
 
-- On displays scaled above 100%, the icons in a Corral could overlap after Explorer restarted, until you switched tabs. Corrals now use the monitor's scaling for icon size and spacing from the start.
+- Corrals stay behind application windows after a command from their right-click menu that opens a dialog, such as Delete or Properties, and after you switch to an Explorer window or the desktop.
 
 The complete list is in the [changelog](https://github.com/guHe330/DexCorral/blob/main/docs/CHANGELOG.md).
 

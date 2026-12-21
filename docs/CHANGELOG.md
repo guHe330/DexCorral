@@ -4,6 +4,8 @@ All notable changes to DexCorral will be documented in this file. Format follows
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-21
+
 ### Fixed
 - Corrals stay behind application windows after a command from their right-click menu that opens a dialog, such as Delete or Properties, and after you switch to an Explorer window or the desktop. ([#245](https://github.com/guHe330/DexCorral/issues/245))
 
