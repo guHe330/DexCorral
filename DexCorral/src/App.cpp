@@ -500,11 +500,12 @@ void App::ActivateDesktop()
     // Corrals are pinned to the bottom of the z-order via SetWindowPos(HWND_BOTTOM),
     // but that's a one-time placement, not a persistent style — ordinary activation
     // of some other window can leave a corral sitting above other apps again. Listen
-    // for foreground changes anywhere on the desktop and re-pin. WINEVENT_SKIPOWNPROCESS
-    // filters out our own SetForegroundWindow calls (e.g. the tray menu's message window).
+    // for foreground changes anywhere on the desktop and re-pin.
+    // Include our own process: dismissing a shell dialog can activate its
+    // corral owner after InvokeCommand has already returned.
     foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
                                      nullptr, WinEventProc, 0, 0,
-                                     WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                                     WINEVENT_OUTOFCONTEXT);
 
     // Optional global quick-hide hotkey, set as QuickHideHotkey in config.json
     // and off without it. A combination that is not valid, or that Windows or
@@ -1781,13 +1782,6 @@ void CALLBACK App::WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd,
 
     App *app = App::instance;
     if (!app || !app->messageWindow)
-        return;
-
-    // Corrals never legitimately become the foreground window (WM_MOUSEACTIVATE
-    // returns MA_NOACTIVATE), but guard anyway so this can't fight a stray activation.
-    wchar_t cls[64] = {};
-    GetClassNameW(hwnd, cls, _countof(cls));
-    if (wcscmp(cls, L"DexCorralWindowClass") == 0)
         return;
 
     // Post, never act: see WM_REPIN_CORRALS. Doing SetWindowPos here would run
