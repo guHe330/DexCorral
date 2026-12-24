@@ -117,134 +117,140 @@ bool CorralWindow::ValidateLocalFolder(const std::wstring &path, std::wstring &e
 
 void CorralWindow::ShowContextMenu(int x, int y)
 {
+    // One menu per click target. The tabs fill the whole title bar, and a
+    // rolled-up Corral is nothing but its title bar, so the title bar holds the
+    // tab and the Corral settings; the free space holds what acts on its content.
+    const bool onTitleBar = y < GetTitleBarHeight();
+    if (onTitleBar)
+    {
+        const int tab = HitTestTab(x, y);
+        if (tab >= 0 && tab != config.ActiveTabIndex)
+            SetActiveTab(tab); // The menu acts on the tab that was clicked
+    }
+
     HMENU menu = CreatePopupMenu();
-
-    // Tab operations
-    AppendMenuW(menu, MF_STRING, 15, Tr(Str::Menu_AddTab));
-    if (config.Tabs.size() > 1)
-    {
-        AppendMenuW(menu, MF_STRING, 14, Tr(Str::Menu_DetachTab));
-    }
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-
-    AppendMenuW(menu, MF_STRING, 1, Tr(Str::Menu_RenameTab));
-    AppendMenuW(menu, MF_STRING, 2, Tr(Str::Menu_Appearance));
-
-    // Change Folder option for virtual tabs
-    if (GetActiveTab().IsVirtual)
-    {
-        AppendMenuW(menu, MF_STRING, 7, Tr(Str::Menu_ChangeFolder));
-    }
-
-    // View submenu
-    HMENU viewMenu = CreatePopupMenu();
-    ViewMode currentMode = GetActiveTab().GetViewMode();
-    AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::SmallIcons ? MF_CHECKED : 0), 10, Tr(Str::Menu_SmallIcons));
-    AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::MediumIcons ? MF_CHECKED : 0), 11, Tr(Str::Menu_MediumIcons));
-    AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::LargeIcons ? MF_CHECKED : 0), 12, Tr(Str::Menu_LargeIcons));
-    AppendMenuW(viewMenu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::Details ? MF_CHECKED : 0), 13, Tr(Str::Menu_Details));
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)viewMenu, Tr(Str::Menu_View));
-
-    // Sort By submenu. A virtual tab has a standing sort (column + direction,
-    // Explorer-style) in every view; a normal tab is sorted once, on request,
-    // because its order is otherwise the user's own arrangement.
-    if (!GetActiveTab().IsVirtual)
-    {
-        HMENU sortMenu = CreatePopupMenu();
-        AppendMenuW(sortMenu, MF_STRING, 66, Tr(Str::Col_Name));
-        AppendMenuW(sortMenu, MF_STRING, 67, Tr(Str::Col_Type));
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)sortMenu, Tr(Str::Menu_SortBy));
-    }
-    else
-    {
-        int sortCol = GetActiveTab().DetailsSortColumn;
-        bool asc = GetActiveTab().DetailsSortAscending;
-        HMENU sortMenu = CreatePopupMenu();
-        AppendMenuW(sortMenu, MF_STRING | (sortCol == 0 ? MF_CHECKED : 0), 60, Tr(Str::Col_Name));
-        AppendMenuW(sortMenu, MF_STRING | (sortCol == 1 ? MF_CHECKED : 0), 61, Tr(Str::Col_Type));
-        AppendMenuW(sortMenu, MF_STRING | (sortCol == 2 ? MF_CHECKED : 0), 62, Tr(Str::Col_Size));
-        AppendMenuW(sortMenu, MF_STRING | (sortCol == 3 ? MF_CHECKED : 0), 63, Tr(Str::Col_DateModified));
-        AppendMenuW(sortMenu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(sortMenu, MF_STRING | (asc ? MF_CHECKED : 0), 64, Tr(Str::Menu_SortAscending));
-        AppendMenuW(sortMenu, MF_STRING | (!asc ? MF_CHECKED : 0), 65, Tr(Str::Menu_SortDescending));
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)sortMenu, Tr(Str::Menu_SortBy));
-    }
-
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-
-    // Catch-all option - only for non-virtual tabs
-    if (!GetActiveTab().IsVirtual)
-    {
-        UINT catchAllFlags = MF_STRING | (GetActiveTab().IsCatchAll ? MF_CHECKED : MF_UNCHECKED);
-        AppendMenuW(menu, catchAllFlags, 3, Tr(Str::Menu_CatchAll));
-    }
-    // The same list: new desktop files on a normal tab, a filter on a virtual one
-    UINT extensionFlags = MF_STRING | (GetActiveTab().Extensions.empty() ? MF_UNCHECKED : MF_CHECKED);
-    AppendMenuW(menu, extensionFlags, 19,
-                Tr(GetActiveTab().IsVirtual ? Str::Menu_FilterByExtension : Str::Menu_NewFilesByExtension));
-
-    // Add Special Icons submenu - only for non-virtual tabs
     std::vector<SpecialDesktopIcon> specialIcons;
-    if (!GetActiveTab().IsVirtual)
+    App *menuApp = App::GetInstance();
+
+    if (onTitleBar)
     {
-        specialIcons = DesktopIcons::GetSpecialDesktopIcons();
-        if (!specialIcons.empty())
+        // The tab
+        AppendMenuW(menu, MF_STRING, 15, Tr(Str::Menu_AddTab));
+        AppendMenuW(menu, MF_STRING, 1, Tr(Str::Menu_RenameTab));
+        if (config.Tabs.size() > 1)
+            AppendMenuW(menu, MF_STRING, 14, Tr(Str::Menu_DetachTab));
+        if (GetActiveTab().IsVirtual)
+            AppendMenuW(menu, MF_STRING, 7, Tr(Str::Menu_ChangeFolder));
+        if (config.Tabs.size() > 1)
+            AppendMenuW(menu, MF_STRING, 4, Tr(Str::Menu_CloseTab));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+        // Its file rules
+        if (!GetActiveTab().IsVirtual)
         {
-            HMENU specialMenu = CreatePopupMenu();
-            for (int i = 0; i < (int)specialIcons.size() && i < 20; i++)
-            {
-                // Check if already in this corral
-                std::string shellEntry = "shell:" + WideToUtf8(specialIcons[i].clsid);
-                bool alreadyAdded = std::find(GetActiveTab().Files.begin(), GetActiveTab().Files.end(), shellEntry) != GetActiveTab().Files.end();
-                UINT flags = MF_STRING | (alreadyAdded ? (MF_CHECKED | MF_GRAYED) : 0);
-                AppendMenuW(specialMenu, flags, 20 + i, specialIcons[i].displayName.c_str());
-            }
-            AppendMenuW(menu, MF_POPUP, (UINT_PTR)specialMenu, Tr(Str::Menu_AddSpecialIcon));
+            UINT catchAllFlags = MF_STRING | (GetActiveTab().IsCatchAll ? MF_CHECKED : MF_UNCHECKED);
+            AppendMenuW(menu, catchAllFlags, 3, Tr(Str::Menu_CatchAll));
+        }
+        // The same list: new desktop files on a normal tab, a filter on a virtual one
+        UINT extensionFlags = MF_STRING | (GetActiveTab().Extensions.empty() ? MF_UNCHECKED : MF_CHECKED);
+        AppendMenuW(menu, extensionFlags, 19,
+                    Tr(GetActiveTab().IsVirtual ? Str::Menu_FilterByExtension : Str::Menu_NewFilesByExtension));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+        // The Corral
+        AppendMenuW(menu, MF_STRING, 2, Tr(Str::Menu_Appearance));
+        // Lock Position (blocks mouse move/resize; roll-up and system repositioning still work)
+        AppendMenuW(menu, MF_STRING | (config.IsLocked ? MF_CHECKED : MF_UNCHECKED), 16,
+                    Tr(Str::Menu_LockPosition));
+        // Quick-hide exclusion (corral stays visible when double-clicking the desktop)
+        AppendMenuW(menu, MF_STRING | (config.ExcludeFromQuickHide ? MF_CHECKED : MF_UNCHECKED), 9,
+                    Tr(Str::Menu_ExcludeFromQuickHide));
+        // Expand on Hover (a rolled-up corral unrolls under a resting mouse)
+        AppendMenuW(menu, MF_STRING | (config.ExpandOnHover ? MF_CHECKED : MF_UNCHECKED), 17,
+                    Tr(Str::Menu_ExpandOnHover));
+        // Undo Last Move: the newest move or resize of any Corral, up to ten steps back
+        const bool canUndoMove = menuApp && menuApp->CanUndoMove();
+        AppendMenuW(menu, MF_STRING | (canUndoMove ? 0 : MF_GRAYED), 18, Tr(Str::Menu_UndoMove));
+        if (config.Tabs.size() == 1) // With more tabs, Close Tab comes first
+        {
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(menu, MF_STRING, 4, Tr(Str::Menu_DeleteCorral));
         }
     }
-
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-
-    // Show Desktop Icons with checkmark; greyed during quick-hide, as in the tray menu
-    // (a Corral excluded from quick-hide is still there to right-click)
-    App *menuApp = App::GetInstance();
-    UINT iconFlags = MF_STRING;
-    if (menuApp)
-        iconFlags |= (menuApp->DesktopIconsShownSetting() ? MF_CHECKED : MF_UNCHECKED) |
-                     (menuApp->IsQuickHideActive() ? MF_GRAYED : 0);
-    else
-        iconFlags |= DesktopIcons::AreIconsVisible() ? MF_CHECKED : MF_UNCHECKED;
-    AppendMenuW(menu, iconFlags, 5, Tr(Str::Menu_ShowDesktopIcons));
-
-    // Quick-hide exclusion (corral stays visible when double-clicking the desktop)
-    UINT quickHideFlags = MF_STRING | (config.ExcludeFromQuickHide ? MF_CHECKED : MF_UNCHECKED);
-    AppendMenuW(menu, quickHideFlags, 9, Tr(Str::Menu_ExcludeFromQuickHide));
-
-    // Lock Position (blocks mouse move/resize; roll-up and system repositioning still work)
-    UINT lockFlags = MF_STRING | (config.IsLocked ? MF_CHECKED : MF_UNCHECKED);
-    AppendMenuW(menu, lockFlags, 16, Tr(Str::Menu_LockPosition));
-
-    // Undo Last Move: the newest move or resize of any Corral, up to ten steps back
-    bool canUndoMove = App::GetInstance() && App::GetInstance()->CanUndoMove();
-    AppendMenuW(menu, MF_STRING | (canUndoMove ? 0 : MF_GRAYED), 18, Tr(Str::Menu_UndoMove));
-
-    // Expand on Hover (a rolled-up corral unrolls under a resting mouse)
-    UINT expandFlags = MF_STRING | (config.ExpandOnHover ? MF_CHECKED : MF_UNCHECKED);
-    AppendMenuW(menu, expandFlags, 17, Tr(Str::Menu_ExpandOnHover));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, 6, Tr(Str::Menu_CreateNewCorral));
-    AppendMenuW(menu, MF_STRING, 8, Tr(Str::Menu_NewVirtualCorral));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-
-    // Delete Corral or Close Tab depending on tab count
-    if (config.Tabs.size() > 1)
-    {
-        AppendMenuW(menu, MF_STRING, 4, Tr(Str::Menu_CloseTab));
-    }
     else
     {
-        AppendMenuW(menu, MF_STRING, 4, Tr(Str::Menu_DeleteCorral));
+        // View submenu
+        HMENU viewMenu = CreatePopupMenu();
+        ViewMode currentMode = GetActiveTab().GetViewMode();
+        AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::SmallIcons ? MF_CHECKED : 0), 10, Tr(Str::Menu_SmallIcons));
+        AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::MediumIcons ? MF_CHECKED : 0), 11, Tr(Str::Menu_MediumIcons));
+        AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::LargeIcons ? MF_CHECKED : 0), 12, Tr(Str::Menu_LargeIcons));
+        AppendMenuW(viewMenu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(viewMenu, MF_STRING | (currentMode == ViewMode::Details ? MF_CHECKED : 0), 13, Tr(Str::Menu_Details));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)viewMenu, Tr(Str::Menu_View));
+
+        // Sort By submenu. A virtual tab has a standing sort (column + direction,
+        // Explorer-style) in every view; a normal tab is sorted once, on request,
+        // because its order is otherwise the user's own arrangement.
+        if (!GetActiveTab().IsVirtual)
+        {
+            HMENU sortMenu = CreatePopupMenu();
+            AppendMenuW(sortMenu, MF_STRING, 66, Tr(Str::Col_Name));
+            AppendMenuW(sortMenu, MF_STRING, 67, Tr(Str::Col_Type));
+            AppendMenuW(menu, MF_POPUP, (UINT_PTR)sortMenu, Tr(Str::Menu_SortBy));
+        }
+        else
+        {
+            int sortCol = GetActiveTab().DetailsSortColumn;
+            bool asc = GetActiveTab().DetailsSortAscending;
+            HMENU sortMenu = CreatePopupMenu();
+            AppendMenuW(sortMenu, MF_STRING | (sortCol == 0 ? MF_CHECKED : 0), 60, Tr(Str::Col_Name));
+            AppendMenuW(sortMenu, MF_STRING | (sortCol == 1 ? MF_CHECKED : 0), 61, Tr(Str::Col_Type));
+            AppendMenuW(sortMenu, MF_STRING | (sortCol == 2 ? MF_CHECKED : 0), 62, Tr(Str::Col_Size));
+            AppendMenuW(sortMenu, MF_STRING | (sortCol == 3 ? MF_CHECKED : 0), 63, Tr(Str::Col_DateModified));
+            AppendMenuW(sortMenu, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(sortMenu, MF_STRING | (asc ? MF_CHECKED : 0), 64, Tr(Str::Menu_SortAscending));
+            AppendMenuW(sortMenu, MF_STRING | (!asc ? MF_CHECKED : 0), 65, Tr(Str::Menu_SortDescending));
+            AppendMenuW(menu, MF_POPUP, (UINT_PTR)sortMenu, Tr(Str::Menu_SortBy));
+        }
+
+        // Paste, as Ctrl+V: only while the clipboard holds files
+        if (IsClipboardFormatAvailable(CF_HDROP))
+            AppendMenuW(menu, MF_STRING, 68, Tr(Str::Menu_Paste));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+        // Show Desktop Icons with checkmark; greyed during quick-hide, as in the tray menu
+        // (a Corral excluded from quick-hide is still there to right-click)
+        UINT iconFlags = MF_STRING;
+        if (menuApp)
+            iconFlags |= (menuApp->DesktopIconsShownSetting() ? MF_CHECKED : MF_UNCHECKED) |
+                         (menuApp->IsQuickHideActive() ? MF_GRAYED : 0);
+        else
+            iconFlags |= DesktopIcons::AreIconsVisible() ? MF_CHECKED : MF_UNCHECKED;
+        AppendMenuW(menu, iconFlags, 5, Tr(Str::Menu_ShowDesktopIcons));
+
+        // Add Special Icons submenu - only for non-virtual tabs
+        if (!GetActiveTab().IsVirtual)
+        {
+            specialIcons = DesktopIcons::GetSpecialDesktopIcons();
+            if (!specialIcons.empty())
+            {
+                HMENU specialMenu = CreatePopupMenu();
+                for (int i = 0; i < (int)specialIcons.size() && i < 20; i++)
+                {
+                    // Check if already in this corral
+                    std::string shellEntry = "shell:" + WideToUtf8(specialIcons[i].clsid);
+                    bool alreadyAdded = std::find(GetActiveTab().Files.begin(), GetActiveTab().Files.end(),
+                                                  shellEntry) != GetActiveTab().Files.end();
+                    UINT flags = MF_STRING | (alreadyAdded ? (MF_CHECKED | MF_GRAYED) : 0);
+                    AppendMenuW(specialMenu, flags, 20 + i, specialIcons[i].displayName.c_str());
+                }
+                AppendMenuW(menu, MF_POPUP, (UINT_PTR)specialMenu, Tr(Str::Menu_AddSpecialIcon));
+            }
+        }
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, 6, Tr(Str::Menu_CreateNewCorral));
+        AppendMenuW(menu, MF_STRING, 8, Tr(Str::Menu_NewVirtualCorral));
     }
 
     POINT pt = {x, y};
@@ -417,30 +423,36 @@ void CorralWindow::ShowContextMenu(int x, int y)
         }
         break;
     case 15:
-    {
-        // Add new empty tab
-        CorralTabConfig newTab;
-        newTab.Title = WideToUtf8(Tr(Str::Name_NewTab));
-        newTab.ColorHex = GetActiveTab().ColorHex;             // Inherit color from current tab
-        newTab.UseAccentColor = GetActiveTab().UseAccentColor;
-        newTab.HeaderFontName = GetActiveTab().HeaderFontName;  // Inherit font from current tab
-        newTab.HeaderFontSize = GetActiveTab().HeaderFontSize;
-        newTab.HeaderFontColor = GetActiveTab().HeaderFontColor;
-        newTab.HeaderFontOpacity = GetActiveTab().HeaderFontOpacity;
-        AddTab(newTab);
-        if (App::GetInstance())
-        {
-            App::GetInstance()->SaveConfig();
-        }
-        ShowRenameDialog(); // Name it now; Esc keeps "New Tab"
+        AddTabAndName();
         break;
-    }
+    case 68:
+        InvokeVerbOnFolder("paste");
+        break;
     }
 }
 
 // ============================================================================
 // Command handlers
 // ============================================================================
+
+void CorralWindow::AddTabAndName()
+{
+    // Add new empty tab
+    CorralTabConfig newTab;
+    newTab.Title = WideToUtf8(Tr(Str::Name_NewTab));
+    newTab.ColorHex = GetActiveTab().ColorHex;             // Inherit color from current tab
+    newTab.UseAccentColor = GetActiveTab().UseAccentColor;
+    newTab.HeaderFontName = GetActiveTab().HeaderFontName;  // Inherit font from current tab
+    newTab.HeaderFontSize = GetActiveTab().HeaderFontSize;
+    newTab.HeaderFontColor = GetActiveTab().HeaderFontColor;
+    newTab.HeaderFontOpacity = GetActiveTab().HeaderFontOpacity;
+    AddTab(newTab);
+    if (App::GetInstance())
+    {
+        App::GetInstance()->SaveConfig();
+    }
+    ShowRenameDialog(); // Name it now; Esc keeps "New Tab"
+}
 
 void CorralWindow::SetViewMode(ViewMode mode)
 {

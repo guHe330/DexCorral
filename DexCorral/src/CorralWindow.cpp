@@ -1159,6 +1159,12 @@ LRESULT CALLBACK CorralWindow::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, L
             if (wParam == VK_RETURN && window->OnKeyDown(wParam))
                 return 0;
             break;
+        case WM_CONTEXTMENU:
+            // Shift+F10. The Apps key is handled in OnKeyDown; a mouse click
+            // already opened its menu on the button-down.
+            if (lParam == -1 && (GetKeyState(VK_F10) & 0x8000) && window->OnKeyDown(VK_APPS))
+                return 0;
+            break;
         case WM_SYSCHAR:
             // The character of a handled Alt+Enter: DefWindowProc would beep for it
             if (wParam == VK_RETURN)

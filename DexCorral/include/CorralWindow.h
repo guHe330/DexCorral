@@ -372,6 +372,7 @@ private:
     friend class CorralDropTarget;
 
     void ShowContextMenu(int x, int y);
+    void AddTabAndName(); // Add Tab, also Ctrl+T
     void ShowRenameDialog();
     void ShowAppearanceDialog();
     void DeleteCorral();

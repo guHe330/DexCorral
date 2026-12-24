@@ -166,6 +166,7 @@ enum class Str
     Menu_SortAscending,          // "Ascending"
     Menu_SortDescending,         // "Descending"
     Menu_CatchAll,               // "Catch-All (receives new files)"
+    Menu_Paste,                  // "Paste" (free space of a Corral, while the clipboard holds files)
     Menu_NewFilesByExtension,    // "New Files by Extension..." (below Catch-All)
     Menu_FilterByExtension,      // "Filter by Extension..." (virtual tabs, in its place)
     Menu_AddSpecialIcon,         // "Add Special Icon"

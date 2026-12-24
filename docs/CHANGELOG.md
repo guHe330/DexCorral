@@ -4,6 +4,9 @@ All notable changes to DexCorral will be documented in this file. Format follows
 
 ## [Unreleased]
 
+### Changed
+- A Corral has two shorter menus instead of one long one: right-click a tab (the title bar) for the tab and the Corral settings, or the free space for view, sorting, **Paste** and new Corrals. Right-clicking another tab first brings it forward. **Ctrl+T** adds a tab, **F2** renames the tab when no icon is selected, and **Shift+F10** opens the menu like the Menu key. ([#251](https://github.com/guHe330/DexCorral/issues/251))
+
 ### Added
 - **Filter by Extension...** in the menu of a virtual tab: it shows only the files with the extensions you list, such as `pdf`, for example to see just the PDFs in `Downloads`. Folders stay visible so you can still open them. ([#249](https://github.com/guHe330/DexCorral/issues/249))
 
