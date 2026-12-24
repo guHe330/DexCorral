@@ -161,17 +161,18 @@ void Config::Normalize(AppConfig &config)
     }
 
     // New-file extensions: valid ones only, each with the first tab that lists
-    // it, none on a virtual tab (its content is a folder, not desktop files)
+    // it. A virtual tab's list only filters what it shows, so it claims none.
     std::vector<std::wstring> claimed;
     for (auto &corral : config.Corrals)
     {
         for (auto &tab : corral.Tabs)
         {
-            std::vector<std::wstring> list;
+            std::vector<std::wstring> list = ExtensionList::Parse(Utf8ToWide(tab.Extensions));
             if (!tab.IsVirtual)
-                list = ExtensionList::Parse(Utf8ToWide(tab.Extensions));
-            ExtensionList::Remove(list, claimed);
-            claimed.insert(claimed.end(), list.begin(), list.end());
+            {
+                ExtensionList::Remove(list, claimed);
+                claimed.insert(claimed.end(), list.begin(), list.end());
+            }
             tab.Extensions = IconUtils::WideToUtf8(ExtensionList::Join(list));
         }
     }

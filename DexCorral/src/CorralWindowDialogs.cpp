@@ -492,17 +492,29 @@ void CorralWindow::ShowRenameDialog()
 void CorralWindow::ShowExtensionsDialog()
 {
     App *app = App::GetInstance();
-    if (!app || GetActiveTab().IsVirtual)
+    if (!app)
         return;
 
+    const bool filter = GetActiveTab().IsVirtual; // Shows only these, instead of receiving new desktop files
     wchar_t buffer[256] = {};
     wcsncpy_s(buffer, Utf8ToWide(GetActiveTab().Extensions).c_str(), _TRUNCATE);
     blockRaise++; // The prompt is owned by this corral: see MessageBoxBehind
-    const bool ok = PromptForName(hwnd, Tr(Str::Dlg_NewFilesByExtension), buffer, 255, Tr(Str::Hint_Extensions));
+    const Str title = filter ? Str::Dlg_FilterByExtension : Str::Dlg_NewFilesByExtension;
+    const bool ok = PromptForName(hwnd, Tr(title), buffer, 255, Tr(Str::Hint_Extensions));
     blockRaise--;
     PinToBandTop();
     if (!ok)
         return;
+
+    if (filter)
+    {
+        GetActiveTab().Extensions = WideToUtf8(ExtensionList::Join(ExtensionList::Parse(buffer)));
+        app->SaveConfig();
+        scrollPosition = 0;
+        ClearSelection();
+        LoadFiles();
+        return;
+    }
 
     // An extension belongs to one tab: ask before taking one from another tab
     std::vector<std::wstring> wanted = ExtensionList::Parse(buffer);
@@ -511,7 +523,7 @@ void CorralWindow::ShowExtensionsDialog()
     {
         for (const auto &tab : corral->GetConfig().Tabs)
         {
-            if (&tab == &GetActiveTab())
+            if (&tab == &GetActiveTab() || tab.IsVirtual) // A virtual tab's list is only its filter
                 continue;
             for (const auto &ext : ExtensionList::Parse(Utf8ToWide(tab.Extensions)))
             {
@@ -527,7 +539,7 @@ void CorralWindow::ShowExtensionsDialog()
     {
         for (auto &tab : corral->GetConfig().Tabs)
         {
-            if (&tab == &GetActiveTab())
+            if (&tab == &GetActiveTab() || tab.IsVirtual)
                 continue;
             std::vector<std::wstring> theirs = ExtensionList::Parse(Utf8ToWide(tab.Extensions));
             if (takeOver)

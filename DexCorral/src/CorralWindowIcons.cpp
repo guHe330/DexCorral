@@ -32,6 +32,7 @@
 #include "App.h"
 #include "ChromeAlpha.h"
 #include "Constants.h"
+#include "ExtensionList.h"
 #include "FolderWatcher.h"
 #include "IconUtils.h"
 #include "LayoutMath.h"
@@ -780,6 +781,7 @@ void CorralWindow::LoadVirtualFolderIcons()
     iconSize = GetIconSizeForViewMode();
     UINT iconFlag = (iconSize <= 16) ? SHGFI_SMALLICON : SHGFI_LARGEICON;
     bool isDetailsView = (GetActiveTab().GetViewMode() == ViewMode::Details);
+    const std::vector<std::wstring> filter = ExtensionList::Parse(Utf8ToWide(tab.Extensions));
 
     do
     {
@@ -794,6 +796,10 @@ void CorralWindow::LoadVirtualFolderIcons()
         {
             continue;
         }
+
+        const bool isDir = (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        if (!ExtensionList::Shows(filter, findData.cFileName, isDir))
+            continue;
 
         CorralIcon ci;
         ci.wFileName = findData.cFileName;

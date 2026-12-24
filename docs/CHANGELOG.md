@@ -4,6 +4,9 @@ All notable changes to DexCorral will be documented in this file. Format follows
 
 ## [Unreleased]
 
+### Added
+- **Filter by Extension...** in the menu of a virtual tab: it shows only the files with the extensions you list, such as `pdf`, for example to see just the PDFs in `Downloads`. Folders stay visible so you can still open them. ([#249](https://github.com/guHe330/DexCorral/issues/249))
+
 ## [1.5.2] - 2026-12-21
 
 ### Fixed

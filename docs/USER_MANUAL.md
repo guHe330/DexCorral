@@ -69,7 +69,7 @@ A tab can also receive new desktop files by their extension, for example every n
 - An extension belongs to one tab. If you type one that another tab has, DexCorral asks whether to move it to this tab; **No** leaves it where it is.
 - Only files that arrive on the desktop from now on are sent. Icons already on the desktop or in a Corral are not sorted.
 - Folders and shortcuts (`.lnk`) are never sent by extension, also not by the file a shortcut points to; they go to the Catch-All as before. Patterns such as `Invoice*.pdf` are not accepted.
-- Virtual tabs do not offer the entry: their content is a folder.
+- Virtual tabs have [Filter by Extension...](#show-only-some-file-types) in its place instead: there the list only filters what the tab shows.
 
 ### Virtual Corrals
 A virtual tab mirrors any folder on your PC. Point it at `Downloads` or a project directory and its files appear inside the Corral, kept in sync as the folder changes.
@@ -83,6 +83,14 @@ It is a live view of that folder, and its icons are the real files, so dragging 
 The folder can be on the network: a share (`\\nas\photos`) or a mapped network drive. DexCorral asks in the background whether the share answers, without making the other Corrals wait for it. Until the first answer is in, the Corral shows **Connecting...**. While the share does not answer, for example at sign-in before the NAS is up, the Corral shows **Folder unavailable** and asks again: after ten seconds, then after twice as long each time, up to five minutes. It also asks at once when you move the pointer over the Corral. A share that answers is left alone, so a NAS can go to sleep: DexCorral asks it only when you do something in the Corral or the folder reports a change. Because many network devices do not report changes reliably, a network folder is also read again when you move the pointer over its Corral and the last reading is more than a minute old. Reading a large folder over a slow connection can make all Corrals pause for that moment.
 
 A local folder that is not there, for example on a USB drive that is not plugged in, also shows **Folder unavailable**. DexCorral looks for it again after five seconds, then after twice as long each time, up to once a minute, and right away when a drive is plugged in. It fills the Corral when it finds it. If the folder is gone for good, right-click the Corral and choose **Change Folder...**.
+
+#### Show only some file types
+A virtual tab can show only the files with certain extensions, for example only the PDFs in `Downloads`. Right-click the tab and choose **Filter by Extension...**, then type the extensions in the same way as for [New Files by Extension](#new-files-by-extension), for example `pdf; docx`. An empty field shows everything again. The menu entry has a check mark while the tab has a filter.
+
+- Folders stay visible, so you can still open sub-folders; the filter applies in them too.
+- Shortcuts (`.lnk`) and files without an extension are hidden while a filter is set.
+- The filter changes only what the tab shows. Files you drop or paste into the tab land in the folder even if the filter then hides them.
+- It does not route anything: new desktop files are never sent to a virtual tab, and its extensions do not count as taken by another tab.
 
 ## Managing Corrals
 
@@ -131,6 +139,7 @@ Right-click a Corral's title bar or background:
 - **Sort By**: on a normal tab, sorts the icons once by **Name** or **Type**; you can still drag them into any order afterwards, and new icons are added at the end. On a virtual tab it sets the standing sort column and direction, in every view.
 - **Catch-All (receives new files)**: make this tab the catch-all for new desktop items (normal tabs only).
 - **New Files by Extension...**: list the extensions of new desktop files this tab receives (normal tabs only, see [New Files by Extension](#new-files-by-extension)).
+- **Filter by Extension...**: on a virtual tab, show only the files with these extensions (see [Show only some file types](#show-only-some-file-types)).
 - **Add Special Icon**: add special shell items such as the Recycle Bin to the Corral (normal tabs only).
 - **Show Desktop Icons**: toggle visibility of all native desktop icons.
 - **Exclude from Quick-Hide**: keep this Corral visible while [Quick-Hide](#quick-hide) hides everything else.
