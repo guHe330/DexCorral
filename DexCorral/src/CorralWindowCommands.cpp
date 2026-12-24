@@ -716,9 +716,9 @@ void CorralWindow::ChangeFolderPath()
 // Hover-expand animation for rolled-up corrals
 // ============================================================================
 
-void CorralWindow::StartHoverExpand()
+void CorralWindow::StartHoverExpand(bool spring)
 {
-    if (!config.IsRolledUp || !config.ExpandOnHover || isHoverExpanded || isAnimating)
+    if (!config.IsRolledUp || (!config.ExpandOnHover && !spring) || isHoverExpanded || isAnimating)
         return;
 
     // Only one corral may be hover-expanded at a time — otherwise a sliver of a

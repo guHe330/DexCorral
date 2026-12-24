@@ -10,6 +10,7 @@ All notable changes to DexCorral will be documented in this file. Format follows
 - The Appearance window asks where the look goes with one choice instead of three checkboxes: **Just this Corral**, **Apply only what I changed to all Corrals** or **Make all Corrals look like this one**. The preset list shows a small sample of each look. ([#251](https://github.com/guHe330/DexCorral/issues/251))
 
 ### Added
+- Moving Corrals and dropping onto them say more: edges that line up light up on both Corrals while you move or resize one, a Corral also snaps to the gap two others keep, a rolled-up Corral opens when files rest on it during a drag, and the line under the dragged icons says what the drop will do (**Assign to** a tab, **Move to** or **Copy to** a virtual tab's folder, and how many its filter will hide). ([#251](https://github.com/guHe330/DexCorral/issues/251))
 - **Undo Look Change** in the title-bar menu takes back a look given to all Corrals, from the Appearance window or from **Look** in Settings, and puts back every tab's own look. In the Appearance window, holding **Original** shows the look from before, double-clicking a slider resets it, and right-clicking a colour copies its HEX value. ([#251](https://github.com/guHe330/DexCorral/issues/251))
 - **Filter by Extension...** in the menu of a virtual tab: it shows only the files with the extensions you list, such as `pdf`, for example to see just the PDFs in `Downloads`. Folders stay visible so you can still open them. ([#249](https://github.com/guHe330/DexCorral/issues/249))
 

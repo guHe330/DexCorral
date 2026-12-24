@@ -411,3 +411,28 @@ TEST(ClosestTopology, NothingInCommonStillAnswers) {
     EXPECT_EQ(ClosestTopology({"B@1x1|C@1x1", "B@1x1"}, "A@1x1"), "B@1x1");
     EXPECT_EQ(ClosestTopology({}, "A@1x1"), "");
 }
+
+TEST(SmartSnap, SharedEdgesOnOneLineAndFacingAtTheGap) {
+    unsigned theirs = 0;
+    // Same top and bottom, side by side 8 apart
+    const RECT a = {0, 0, 100, 50}, b = {108, 0, 200, 50};
+    EXPECT_EQ(SharedEdges(a, b, 8, theirs), (unsigned)(EDGE_TOP | EDGE_BOTTOM | EDGE_RIGHT));
+    EXPECT_EQ(theirs, (unsigned)(EDGE_TOP | EDGE_BOTTOM | EDGE_LEFT));
+    // Facing at the gap but not beside each other: no shared edge
+    const RECT apart = {108, 300, 200, 350};
+    EXPECT_EQ(SharedEdges(a, apart, 8, theirs), 0u);
+    EXPECT_EQ(theirs, 0u);
+}
+
+TEST(SmartSnap, EqualGapTakesTheGapOthersKeep) {
+    // Two Corrals 20 apart; a third arrives 26 right of the second
+    const std::vector<RECT> others = {{0, 0, 100, 100}, {120, 0, 220, 100}};
+    RECT moving = {246, 10, 346, 90};
+    EXPECT_TRUE(SnapToEqualGap(moving, others, 10));
+    EXPECT_EQ(moving.left, 240);
+    EXPECT_EQ(moving.right, 340); // Size kept
+    // Too far from any gap: stays
+    RECT away = {300, 10, 400, 90};
+    EXPECT_FALSE(SnapToEqualGap(away, others, 10));
+    EXPECT_EQ(away.left, 300);
+}

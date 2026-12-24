@@ -102,7 +102,7 @@ A virtual tab can show only the files with certain extensions, for example only 
 ### Moving and Resizing
 - Drag the **title bar** to move a Corral.
 - Moved or resized one by accident? Right-click the title bar of any Corral and choose **Undo Last Move**. The Corral goes back to where it was, and so do the desktop icons it pushed out of the way; an icon you have moved by hand since stays where you put it. Choose it again to go further back, up to ten steps through the last moves and resizes of all Corrals. The steps are forgotten when you sign out, pause DexCorral or change the set of monitors.
-- Drag any **edge or corner** to resize. While moving or resizing, Corrals snap to screen edges and align to other Corrals on the same monitor. Hold **Shift** while dragging to turn snapping off.
+- Drag any **edge or corner** to resize. While moving or resizing, Corrals snap to screen edges and align to other Corrals on the same monitor. Edges that line up, with the other Corral or at the usual small gap, light up in the accent colour on both Corrals, and a Corral moved beside a neighbour also snaps to a gap that two other Corrals already keep, so a row stays evenly spaced. Hold **Shift** while dragging to turn snapping off.
 - Drop a Corral onto another Corral's **title bar** to merge the two. DexCorral asks first. On Yes, the tabs of the Corral you dragged move into the other one, which keeps its place, size, Lock and other settings. On No, the dragged Corral goes back to where it came from. **Detach Tab** splits a tab off into its own Corral again.
 - Corrals are immune to **Win+D / Show Desktop**: they stay visible with your desktop.
 
@@ -115,6 +115,8 @@ Lock any Corral that sits where you drop files all day. An accidental drag moves
 Double-click the title bar to **roll up** a Corral so only the title bar remains visible. Double-click again to expand it.
 
 A rolled-up Corral also opens by itself while the mouse rests on it, and closes again when the mouse leaves. If one sits where your mouse often passes and keeps popping open, right-click it and uncheck **Expand on Hover**; it then only opens on a double-click.
+
+Dragging files works the same way: rest them on a rolled-up Corral for half a second and it opens, whatever **Expand on Hover** says, so you can drop into it. It rolls up again when you drop somewhere else or cancel the drag, and after a drop into it once the mouse leaves.
 
 ### Multi-Monitor
 DexCorral remembers **one arrangement for each set of connected monitors** and their resolutions.
@@ -215,6 +217,7 @@ The tab title and the icon labels fade on their own sliders, so text can be dial
 - Drag any icon from the desktop and drop it onto a Corral.
 - Drag a file or folder from an Explorer window onto a Corral: DexCorral puts a shortcut to it on the desktop and adds that shortcut to the Corral. The original stays where it is.
 - If the cursor shows the no-drop sign, the Corral cannot take what you are dragging.
+- The line under the dragged icons says what a drop will do: **Assign to** the tab on a normal tab, where nothing moves on disk, or **Move to** / **Copy to** the folder on a virtual tab. If that tab has a filter, it also says how many of the files the filter will hide.
 - New desktop items land automatically in the tab that lists their extension, otherwise in the Catch-All tab, if one is set.
 
 ### Using

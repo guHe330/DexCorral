@@ -173,7 +173,12 @@ enum class Str
     Menu_ExcludeFromQuickHide,   // "Exclude from Quick-Hide"
     Menu_LockPosition,           // "Lock Position"
     Menu_UndoMove,
-    Menu_UndoLook,               // "Undo Look Change": a look given to all Corrals               // "Undo Last Move"
+    Menu_UndoLook,
+    Drop_MoveTo,                 // under the drag image: "Move to %1" (%1 = folder, set apart by Windows)
+    Drop_CopyTo,                 // "Copy to %1"
+    Drop_LinkTo,                 // "Create shortcut in %1"
+    Drop_AssignTo,               // desktop icons only change Corral: "Assign to %1" (%1 = tab)
+    Drop_HiddenByFilter,         // appended: {0} = how many the virtual tab's filter will hide               // "Undo Look Change": a look given to all Corrals               // "Undo Last Move"
     Menu_ExpandOnHover,          // "Expand on Hover" (rolled-up corrals)
     Menu_CloseTab,               // "Close Tab"
     Menu_DeleteCorral,           // "Delete Corral"

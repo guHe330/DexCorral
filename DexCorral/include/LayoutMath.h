@@ -174,4 +174,25 @@ namespace LayoutMath
                                  const RECT &work, const std::vector<RECT> &occupied,
                                  int maxShift);
 
+    // ---- Smart Snap: guides and equal gaps between Corrals ----
+
+    /// Edge bits for SharedEdges
+    enum : unsigned { EDGE_LEFT = 1, EDGE_TOP = 2, EDGE_RIGHT = 4, EDGE_BOTTOM = 8 };
+
+    /**
+     * The edges `a` shares with `b`: edges on one line (left with left, top
+     * with top, ...), and facing edges `gap` apart (a's right `gap` left of
+     * b's left, ...). Facing edges count only where the two overlap across.
+     * Returns a's edges; b's go to `edgesOfB`.
+     */
+    unsigned SharedEdges(const RECT &a, const RECT &b, int gap, unsigned &edgesOfB);
+
+    /**
+     * Moves `r` (keeping its size) so that its gap to a neighbour equals a gap
+     * two of `others` already have between them, if it is within `distance` of
+     * one. Neighbours are rects beside `r` that overlap it across. Returns true
+     * if `r` moved.
+     */
+    bool SnapToEqualGap(RECT &r, const std::vector<RECT> &others, int distance);
+
 } // namespace LayoutMath

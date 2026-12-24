@@ -31,6 +31,7 @@
 #pragma once
 #include <Windows.h>
 #include <oleidl.h>
+#include <ShlObj.h>
 #include <string>
 #include <vector>
 #include <map>
@@ -94,6 +95,17 @@ private:
     std::wstring folderTargetPath;       /// Icon or folder that folderTarget is bound to
     int springTab = -1;                  /// Inactive tab the drag is resting on, or -1
     DWORD springStart = 0;               /// Tick count when the drag arrived on springTab
+    DWORD rollSpringStart = 0;           /// Tick count when a drag arrived on this rolled-up Corral, or 0
+    bool springExpanded = false;         /// A drag opened this rolled-up Corral; it closes again unless dropped on
+    IDropTargetHelper *dropHelper = nullptr; /// Draws the drag image and its description over the Corral
+    int filterCountTab = -1;             /// Tab hiddenByFilter was counted for
+    int hiddenByFilter = 0;              /// Dragged files that tab's filter would hide
+    void Describe(DWORD effect, POINTL pt); /// The line under the drag image: what a drop here does
+    int HiddenByFilter(int tab);
+    void NotifyHelperOfDrop(IDataObject *data, POINTL pt, DWORD effect);
+
+public:
+    ~CorralDropTarget();
 };
 
 /// Sync status for files in cloud storage providers (OneDrive, Google Drive, etc.)
@@ -384,7 +396,7 @@ private:
     void SetViewMode(ViewMode mode);
 
     // Hover-expand for rolled-up corrals
-    void StartHoverExpand();
+    void StartHoverExpand(bool spring = false); // spring: a drag opens it, whatever Expand on Hover says
     void StartHoverCollapse();
     void OnAnimationTimer();
     void OnHoverCheckTimer();
@@ -401,6 +413,8 @@ private:
 
     // Snap support
     void ApplySnap(int &newLeft, int &newTop, int width, int height);
+    void UpdateSnapGuides(bool clear = false); // Marks the edges this Corral shares with others (Smart Snap)
+    unsigned snapGuides = 0;                   // LayoutMath::EDGE_* bits drawn in the accent colour
     void ApplyResizeSnap(int &newLeft, int &newTop, int &newWidth, int &newHeight, int resizeMode);
 
     // Icon reordering

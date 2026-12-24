@@ -32,6 +32,7 @@
 #include "DesktopIcons.h"
 #include "IconUtils.h"
 #include "LayoutMath.h"
+#include "ExtensionList.h"
 #include "Strings.h"
 #include <windowsx.h>
 #include <shellapi.h>
@@ -356,13 +357,15 @@ void CorralWindow::DoResize(int screenX, int screenY)
     }
 
     // Apply snap to resize unless Shift is held
-    if (!(GetKeyState(VK_SHIFT) & 0x8000))
+    const bool snap = !(GetKeyState(VK_SHIFT) & 0x8000);
+    if (snap)
     {
         ApplyResizeSnap(newLeft, newTop, newWidth, newHeight, resizeMode);
     }
 
     SetWindowPos(hwnd, nullptr, newLeft, newTop, newWidth, newHeight,
                  SWP_NOZORDER | SWP_NOACTIVATE);
+    UpdateSnapGuides(!snap);
 }
 
 void CorralWindow::EndResize()
@@ -370,6 +373,7 @@ void CorralWindow::EndResize()
     if (isResizing)
     {
         isResizing = false;
+        UpdateSnapGuides(true);
         StopCursorTracking();
         ReleaseCapture();
         SyncConfigFromWindow(dragMoved);
@@ -411,13 +415,15 @@ void CorralWindow::DoWindowDrag(int screenX, int screenY)
     int newTop = screenY - grabY;
 
     // Apply snap unless Shift is held
-    if (!(GetKeyState(VK_SHIFT) & 0x8000))
+    const bool snap = !(GetKeyState(VK_SHIFT) & 0x8000);
+    if (snap)
     {
         ApplySnap(newLeft, newTop, width, height);
     }
 
     SetWindowPos(hwnd, nullptr, newLeft, newTop, 0, 0,
                  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    UpdateSnapGuides(!snap);
 
     // Push desktop icons out of the way
     if (App::GetInstance())
@@ -678,6 +684,52 @@ void CorralWindow::ApplySnap(int &newLeft, int &newTop, int width, int height)
         {
             newLeft = otherLeft - width - Dpi(SNAP_GAP);
         }
+    }
+
+    // Equal gaps: keep the distance two other Corrals on this monitor already keep
+    std::vector<RECT> others;
+    for (const auto &other : corrals)
+    {
+        RECT r;
+        if (other->GetHWND() != hwnd && GetWindowRect(other->GetHWND(), &r) &&
+            MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST) == hMon)
+            others.push_back(r);
+    }
+    RECT moved = {newLeft, newTop, newLeft + width, newTop + height};
+    if (LayoutMath::SnapToEqualGap(moved, others, Dpi(SNAP_DISTANCE)))
+    {
+        newLeft = moved.left;
+        newTop = moved.top;
+    }
+}
+
+void CorralWindow::UpdateSnapGuides(bool clear)
+{
+    App *app = App::GetInstance();
+    if (!app)
+        return;
+    RECT mine;
+    GetWindowRect(hwnd, &mine);
+    unsigned myEdges = 0;
+    for (const auto &other : app->GetCorrals())
+    {
+        CorralWindow *o = other.get();
+        if (o == this)
+            continue;
+        unsigned theirs = 0;
+        RECT r;
+        if (!clear && IsWindowVisible(o->GetHWND()) && GetWindowRect(o->GetHWND(), &r))
+            myEdges |= LayoutMath::SharedEdges(mine, r, Dpi(SNAP_GAP), theirs);
+        if (o->snapGuides != theirs)
+        {
+            o->snapGuides = theirs;
+            o->UpdateLayeredContent();
+        }
+    }
+    if (snapGuides != myEdges)
+    {
+        snapGuides = myEdges;
+        UpdateLayeredContent();
     }
 }
 
@@ -1256,6 +1308,7 @@ void CorralWindow::EndCapturedOperationWithoutDrop()
         // Commit the position the corral is already sitting at, but skip the
         // merge-into-another-corral check — that needs the real release point.
         isDragging = false;
+        UpdateSnapGuides(true);
         StopCursorTracking();
         ReleaseCapture();
         SyncConfigFromWindow(dragMoved);
@@ -1334,6 +1387,7 @@ void CorralWindow::OnLeftButtonUp(int x, int y)
     else if (isDragging)
     {
         isDragging = false;
+        UpdateSnapGuides(true);
         StopCursorTracking();
         ReleaseCapture();
 
@@ -1940,6 +1994,119 @@ void CorralDropTarget::ReleaseFolderTarget(bool notifyLeave)
     folderTargetPath.clear();
 }
 
+CorralDropTarget::~CorralDropTarget()
+{
+    if (dropHelper)
+        dropHelper->Release();
+}
+
+namespace
+{
+/// The line Windows shows under the drag image. `message` may hold %1, which
+/// shows `insert` set apart. DROPIMAGE_INVALID with no text: none from us.
+void SetDropDescription(IDataObject *data, DROPIMAGETYPE type, const std::wstring &message = L"",
+                        const std::wstring &insert = L"")
+{
+    static const CLIPFORMAT format = (CLIPFORMAT)RegisterClipboardFormatW(CFSTR_DROPDESCRIPTION);
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(DROPDESCRIPTION));
+    if (!mem)
+        return;
+    if (auto *d = (DROPDESCRIPTION *)GlobalLock(mem))
+    {
+        d->type = type;
+        wcsncpy_s(d->szMessage, message.c_str(), _TRUNCATE);
+        wcsncpy_s(d->szInsert, insert.c_str(), _TRUNCATE);
+        GlobalUnlock(mem);
+    }
+    FORMATETC fmt = {format, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    STGMEDIUM medium = {};
+    medium.tymed = TYMED_HGLOBAL;
+    medium.hGlobal = mem;
+    if (FAILED(data->SetData(&fmt, &medium, TRUE)))
+        GlobalFree(mem);
+}
+} // namespace
+
+int CorralDropTarget::HiddenByFilter(int tab)
+{
+    // The dragged data does not change during a drag: counted once per tab
+    if (tab == filterCountTab)
+        return hiddenByFilter;
+    filterCountTab = tab;
+    hiddenByFilter = 0;
+    const auto filter = ExtensionList::Parse(CorralWindow::Utf8ToWide(owner->config.Tabs[tab].Extensions));
+    FORMATETC fmt = {CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    STGMEDIUM medium = {};
+    if (filter.empty() || !dragData || FAILED(dragData->GetData(&fmt, &medium)))
+        return 0;
+    if (HDROP drop = (HDROP)GlobalLock(medium.hGlobal))
+    {
+        const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < count; i++)
+        {
+            wchar_t path[MAX_PATH] = {};
+            if (!DragQueryFileW(drop, i, path, MAX_PATH))
+                continue;
+            const DWORD attributes = GetFileAttributesW(path);
+            const bool folder = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+            if (!ExtensionList::Shows(filter, PathFindFileNameW(path), folder))
+                hiddenByFilter++;
+        }
+        GlobalUnlock(medium.hGlobal);
+    }
+    ReleaseStgMedium(&medium);
+    return hiddenByFilter;
+}
+
+void CorralDropTarget::Describe(DWORD effect, POINTL pt)
+{
+    if (!dragData)
+        return;
+    POINT clientPt = {pt.x, pt.y};
+    ScreenToClient(owner->hwnd, &clientPt);
+    const int tabHit = owner->HitTestTab(clientPt.x, clientPt.y);
+    const int tab = tabHit >= 0 ? tabHit : owner->config.ActiveTabIndex;
+    if (tab < 0 || tab >= (int)owner->config.Tabs.size())
+        return;
+    if (tabHit < 0)
+    {
+        // An icon that takes the drop: its own target says what happens
+        const int hit = owner->HitTestDropIcon(clientPt.x, clientPt.y);
+        if (hit >= 0 && IconTakesDrops(hit))
+            return;
+    }
+
+    const CorralTabConfig &t = owner->config.Tabs[tab];
+    if (t.IsVirtual)
+    {
+        std::wstring folder = CorralWindow::Utf8ToWide(t.VirtualFolderPath);
+        if (!t.CurrentSubPath.empty())
+            folder += L"\\" + CorralWindow::Utf8ToWide(t.CurrentSubPath);
+        while (!folder.empty() && (folder.back() == L'\\' || folder.back() == L'/'))
+            folder.pop_back();
+        const wchar_t *name = PathFindFileNameW(folder.c_str());
+        Str text;
+        DROPIMAGETYPE type;
+        if (effect & DROPEFFECT_MOVE)
+            text = Str::Drop_MoveTo, type = DROPIMAGE_MOVE;
+        else if (effect & DROPEFFECT_COPY)
+            text = Str::Drop_CopyTo, type = DROPIMAGE_COPY;
+        else if (effect & DROPEFFECT_LINK)
+            text = Str::Drop_LinkTo, type = DROPIMAGE_LINK;
+        else
+            return;
+        std::wstring message = Tr(text);
+        if (const int hidden = HiddenByFilter(tab))
+            message += TrFmt(Str::Drop_HiddenByFilter, std::to_wstring(hidden));
+        SetDropDescription(dragData, type, message, name);
+    }
+    else if (effect & DROPEFFECT_LINK)
+    {
+        // Desktop icons only change Corral: nothing moves on disk
+        SetDropDescription(dragData, DROPIMAGE_LINK, Tr(Str::Drop_AssignTo), CorralWindow::Utf8ToWide(t.Title));
+    }
+}
+
 void CorralDropTarget::EndDragSession()
 {
     ReleaseFolderTarget(true);
@@ -1950,6 +2117,8 @@ void CorralDropTarget::EndDragSession()
     }
     hasDropData = false;
     springTab = -1;
+    rollSpringStart = 0;
+    filterCountTab = -1;
     iconAsked.clear();
 }
 
@@ -2020,6 +2189,20 @@ DWORD CorralDropTarget::EffectAt(DWORD grfKeyState, POINTL pt)
     POINT clientPt = {pt.x, pt.y};
     ScreenToClient(owner->hwnd, &clientPt);
 
+    // Spring-loaded Corral: a drag resting on a rolled-up one opens it. It
+    // closes again when the drag leaves or is cancelled (DragLeave).
+    if (owner->config.IsRolledUp && !owner->isHoverExpanded && !owner->isAnimating)
+    {
+        if (!rollSpringStart)
+            rollSpringStart = GetTickCount() | 1; // Never 0, which means "not armed"
+        else if (GetTickCount() - rollSpringStart >= (DWORD)CorralWindow::TAB_SPRING_DELAY)
+        {
+            owner->StartHoverExpand(true);
+            springExpanded = owner->isHoverExpanded;
+            rollSpringStart = 0;
+        }
+    }
+
     // Spring-loaded tabs: a drag resting on an inactive tab brings it forward, so
     // the drop can go to any tab and not only the one that happens to be showing.
     int tab = owner->HitTestTab(clientPt.x, clientPt.y);
@@ -2087,7 +2270,16 @@ HRESULT STDMETHODCALLTYPE CorralDropTarget::DragEnter(IDataObject *pDataObj, DWO
     allowedEffects = *pdwEffect;
     dragKeyState = grfKeyState;
 
+    SetDropDescription(dragData, DROPIMAGE_INVALID); // A folder target below may give its own
     *pdwEffect = EffectAt(grfKeyState, pt);
+    Describe(*pdwEffect, pt);
+    if (!dropHelper)
+        CoCreateInstance(CLSID_DragDropHelper, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dropHelper));
+    if (dropHelper)
+    {
+        POINT p = {pt.x, pt.y};
+        dropHelper->DragEnter(owner->hwnd, pDataObj, &p, *pdwEffect);
+    }
     LogCorralDrop(L"DragEnter: hasDropData=%d, effect=0x%X", hasDropData, *pdwEffect);
     return S_OK;
 }
@@ -2096,15 +2288,40 @@ HRESULT STDMETHODCALLTYPE CorralDropTarget::DragOver(DWORD grfKeyState, POINTL p
 {
     allowedEffects = *pdwEffect;
     dragKeyState = grfKeyState;
+    if (dragData)
+        SetDropDescription(dragData, DROPIMAGE_INVALID);
     *pdwEffect = dragData ? EffectAt(grfKeyState, pt) : DROPEFFECT_NONE;
+    Describe(*pdwEffect, pt);
+    if (dropHelper)
+    {
+        POINT p = {pt.x, pt.y};
+        dropHelper->DragOver(&p, *pdwEffect);
+    }
     return S_OK;
 }
 
 HRESULT STDMETHODCALLTYPE CorralDropTarget::DragLeave()
 {
     LogCorralDrop(L"DragLeave");
+    if (dragData)
+        SetDropDescription(dragData, DROPIMAGE_INVALID); // Not ours outside the Corral
+    if (dropHelper)
+        dropHelper->DragLeave();
+    if (springExpanded)
+        owner->StartHoverCollapse(); // The drop went elsewhere or was cancelled
+    springExpanded = false;
     EndDragSession();
     return S_OK;
+}
+
+void CorralDropTarget::NotifyHelperOfDrop(IDataObject *data, POINTL pt, DWORD effect)
+{
+    springExpanded = false; // Dropped here: it stays open until the mouse leaves
+    if (dropHelper)
+    {
+        POINT p = {pt.x, pt.y};
+        dropHelper->Drop(data, &p, effect);
+    }
 }
 
 HRESULT STDMETHODCALLTYPE CorralDropTarget::Drop(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt, DWORD *pdwEffect)
@@ -2121,6 +2338,7 @@ HRESULT STDMETHODCALLTYPE CorralDropTarget::Drop(IDataObject *pDataObj, DWORD gr
     {
         // The share went away during the drag: nothing here can take a drop
         *pdwEffect = DROPEFFECT_NONE;
+        NotifyHelperOfDrop(pDataObj, pt, *pdwEffect);
         EndDragSession();
         return S_OK;
     }
@@ -2146,6 +2364,7 @@ HRESULT STDMETHODCALLTYPE CorralDropTarget::Drop(IDataObject *pDataObj, DWORD gr
                 *pdwEffect = DROPEFFECT_NONE;
             // Drop ends the target's session; it must not get a DragLeave too.
             ReleaseFolderTarget(false);
+            NotifyHelperOfDrop(pDataObj, pt, *pdwEffect);
             EndDragSession();
             return S_OK; // *pdwEffect is what the icon's target did
         }
@@ -2186,6 +2405,7 @@ HRESULT STDMETHODCALLTYPE CorralDropTarget::Drop(IDataObject *pDataObj, DWORD gr
         *pdwEffect = DROPEFFECT_NONE;
     }
 
+    NotifyHelperOfDrop(pDataObj, pt, *pdwEffect);
     EndDragSession();
     return S_OK;
 }
