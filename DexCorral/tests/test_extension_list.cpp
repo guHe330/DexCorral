@@ -60,3 +60,16 @@ TEST(ExtensionList, ShortcutsHaveNoExtensionToRouteBy)
     EXPECT_EQ(ExtensionList::OfFile(L"Report.pdf.lnk"), L"");
     EXPECT_EQ(ExtensionList::OfFile(L"Editor.LNK"), L"");
 }
+
+TEST(ExtensionList, VirtualTabFilterShowsMatchingFilesAndAllFolders)
+{
+    const Exts filter{L"pdf", L"docx"};
+    EXPECT_TRUE(ExtensionList::Shows(filter, L"Invoice.PDF", false));
+    EXPECT_TRUE(ExtensionList::Shows(filter, L"Letter.docx", false));
+    EXPECT_FALSE(ExtensionList::Shows(filter, L"setup.exe", false));
+    EXPECT_FALSE(ExtensionList::Shows(filter, L"README", false));
+    EXPECT_FALSE(ExtensionList::Shows(filter, L"Report.pdf.lnk", false)); // A shortcut is not a PDF
+    EXPECT_TRUE(ExtensionList::Shows(filter, L"Archive 2026", true));
+    EXPECT_TRUE(ExtensionList::Shows(filter, L"photos.zip", true));       // A folder named like a file
+    EXPECT_TRUE(ExtensionList::Shows({}, L"setup.exe", false));           // No filter: everything
+}

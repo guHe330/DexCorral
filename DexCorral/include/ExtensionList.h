@@ -23,8 +23,9 @@
  * ExtensionList.h - The file extensions a tab receives new desktop files by
  *
  * A tab can list extensions ("pdf; docx"): a new desktop file with one of them
- * goes to that tab instead of the Catch-All. The list is kept in config.json as
- * it is shown, in lower case without dots, separated by "; ".
+ * goes to that tab instead of the Catch-All. On a virtual tab the list is a
+ * filter instead: it shows only the files with one of them. The list is kept in
+ * config.json as it is shown, in lower case without dots, separated by "; ".
  */
 
 #pragma once
@@ -102,5 +103,13 @@ namespace ExtensionList
             return L"";
         std::wstring ext = Lower(fileName.substr(dot + 1));
         return ext == L"lnk" ? L"" : ext;
+    }
+
+    /// Whether a virtual tab with this filter shows the entry. No filter shows
+    /// everything; folders always stay, so sub-folders can still be opened.
+    inline bool Shows(const std::vector<std::wstring> &filter, const std::wstring &fileName, bool isFolder)
+    {
+        return filter.empty() || isFolder ||
+               std::find(filter.begin(), filter.end(), OfFile(fileName)) != filter.end();
     }
 } // namespace ExtensionList

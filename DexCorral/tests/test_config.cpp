@@ -1024,8 +1024,8 @@ TEST(ConfigExtensions, NormalizeKeepsValidOnesAndGivesEachToTheFirstTab) {
     a.Extensions = "*.PDF, .docx; Invoice*.pdf; lnk";  // Hand-edited: cleaned to the stored form
     b.Extensions = "docx; xlsx";                       // docx belongs to the first tab
     v.IsVirtual = true;
-    v.Extensions = "txt";                              // Virtual tabs take none
-    d.Extensions = "PDF; txt";                         // pdf taken; txt is free, the virtual tab had none
+    v.Extensions = "*.TXT; pdf";                       // A virtual tab's filter: cleaned, claims nothing
+    d.Extensions = "PDF; txt";                         // pdf taken; txt is free, the virtual tab only filters
     first.Tabs = {a, b};
     second.Tabs = {v, d};
     c.Corrals = {first, second};
@@ -1034,6 +1034,6 @@ TEST(ConfigExtensions, NormalizeKeepsValidOnesAndGivesEachToTheFirstTab) {
 
     EXPECT_EQ(c.Corrals[0].Tabs[0].Extensions, "pdf; docx");
     EXPECT_EQ(c.Corrals[0].Tabs[1].Extensions, "xlsx");
-    EXPECT_EQ(c.Corrals[1].Tabs[0].Extensions, "");
+    EXPECT_EQ(c.Corrals[1].Tabs[0].Extensions, "txt; pdf");
     EXPECT_EQ(c.Corrals[1].Tabs[1].Extensions, "txt");
 }
