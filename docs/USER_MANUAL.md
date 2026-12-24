@@ -145,6 +145,7 @@ The tab and the Corral (right-click the title bar; a click on another tab first 
 - **Exclude from Quick-Hide**: keep this Corral visible while [Quick-Hide](#quick-hide) hides everything else.
 - **Expand on Hover**: whether this Corral, when rolled up, opens under a resting mouse (see [Roll-Up](#roll-up)).
 - **Undo Last Move**: put the last moved or resized Corral back (see [Moving and Resizing](#moving-and-resizing)).
+- **Undo Look Change**: put back the looks of all Corrals after a look was given to all of them (see [Appearance Dialog](#appearance-dialog)).
 - **Delete Corral**: remove the Corral, when it has one tab left. Contained icons return to the desktop.
 
 What the tab shows (right-click free space):
@@ -173,11 +174,22 @@ The row above the pages works with **presets**, complete looks under a name:
 
 Saving and deleting a preset take effect at once and are not undone by **Cancel**.
 
-Three checkboxes at the bottom decide where the style goes when you press OK:
+At the bottom you choose where the style goes when you press OK, one of three:
 
-- **Save this style as the default for new Corrals**: Corrals you create from now on start with this look.
+- **Just this Corral**: the look stays on this Corral (the default).
 - **Apply only what I changed to all Corrals**: the settings you touched in this session, and only those, are copied to every Corral. Change just the border opacity and every Corral gets that border, keeping its own colours and fonts.
 - **Make all Corrals look like this one**: every setting in the dialog is copied to every Corral.
+
+Below them, **Save this style as the default for new Corrals** makes Corrals you create from now on start with this look, whichever of the three you chose.
+
+A look given to all Corrals can be taken back: right-click any Corral's title bar and choose **Undo Look Change**. Every Corral and every tab gets the look it had before, including tabs that had a look of their own, and so do the defaults for new Corrals. It is one step, and it is forgotten when you sign out.
+
+A few aids while you work:
+
+- Hold down **Original** to see the look the Corral had when you opened the dialog; let go and your changes are back.
+- Double-click a slider to set it back to the value a new Corral gets.
+- Right-click a colour field to copy the colour as a HEX value such as `#1E90FF`.
+- The preset list shows a small sample of each look, in its colour and opacity with its header text colour.
 
 **Reset to Defaults** sets every control back to the look a new Corral would get. It previews live like any other change; OK then gives it to every tab of this Corral, and Cancel undoes it.
 
@@ -269,7 +281,7 @@ The settings window holds the options that apply to DexCorral as a whole. Change
 
 - **Language**: switch the interface between English and German, without a restart. The installer asks once at install time; this overrides that, and for the portable package it is the only place the language is set.
 - **Windows and menus**: whether DexCorral's dialogs and menus are light or dark. **Like Windows** follows the app mode set in Windows; **Light** and **Dark** override it.
-- **Look**: a list of ready-made looks: **Automatic (Windows accent color)**, **Classic Blue** (the look DexCorral starts with), **Light Glass**, **Dark Glass**, **Graphite** and **Compact**. Choosing one shows it on an example Corral next to the settings window; the example cannot be clicked and disappears with the window. **OK** puts the look on every Corral and every tab and uses it for new Corrals; this replaces looks you tuned by hand in the Appearance dialog and cannot be undone. **Keep current look** and **Cancel** change nothing. Presets you saved yourself in the Appearance dialog are in the list too.
+- **Look**: a list of ready-made looks: **Automatic (Windows accent color)**, **Classic Blue** (the look DexCorral starts with), **Light Glass**, **Dark Glass**, **Graphite** and **Compact**. Choosing one shows it on an example Corral next to the settings window; the example cannot be clicked and disappears with the window. **OK** puts the look on every Corral and every tab and uses it for new Corrals; this replaces looks you tuned by hand in the Appearance dialog, and **Undo Look Change** in the title-bar menu of any Corral puts them back. **Keep current look** and **Cancel** change nothing. Presets you saved yourself in the Appearance dialog are in the list too.
 - **Export presets...** and **Import presets...**: write your own presets to a file and read such a file, to carry looks to another PC or to share them. Importing replaces an own preset of the same name and takes effect at once.
 - **Check for Updates Automatically**: off by default. When on, DexCorral asks the GitHub Releases API whether a newer version exists, at start if the last check is 24 hours old or older and then once every 24 hours while it runs, and shows a tray balloon if so. It never downloads or installs anything. See [Privacy](PRIVACY.md#the-update-check) for exactly what the request sends.
 - **Quick-Hide hotkey**: see [Quick-Hide](#quick-hide).

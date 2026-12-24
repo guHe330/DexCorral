@@ -314,6 +314,8 @@ LRESULT DrawCheckBox(HWND hDlg, const NMCUSTOMDRAW *draw, const State *s)
     const bool checked = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED;
     const bool disabled = !IsWindowEnabled(box);
     const bool hot = (draw->uItemState & CDIS_HOT) != 0;
+    const LONG_PTR type = GetWindowLongPtrW(box, GWL_STYLE) & BS_TYPEMASK;
+    const bool radio = type == BS_AUTORADIOBUTTON || type == BS_RADIOBUTTON;
 
     HBRUSH back = CreateSolidBrush(behind);
     FillRect(dc, &r, back);
@@ -331,6 +333,15 @@ LRESULT DrawCheckBox(HWND hDlg, const NMCUSTOMDRAW *draw, const State *s)
     Smooth(dc, square, behind, [&](HDC big, int k)
     {
         const int n = size * k;
+        if (radio)
+        {
+            // A ring, and a dot in it when chosen
+            Shape(big, checked ? c.field : fill, edge, (checked ? 2 : 1) * k, true, 0, 0, n, n, 0);
+            if (checked)
+                Shape(big, disabled ? edge : c.accent, disabled ? edge : c.accent, k, true, n * 28 / 100,
+                      n * 28 / 100, n * 72 / 100, n * 72 / 100, 0);
+            return;
+        }
         Shape(big, fill, edge, k, false, 0, 0, n, n, 3 * k);
         if (checked)
         {
@@ -699,7 +710,8 @@ bool HandleMessage(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &r
             if (_wcsicmp(cls, L"Button") == 0)
             {
                 const LONG_PTR type = GetWindowLongPtrW(header->hwndFrom, GWL_STYLE) & BS_TYPEMASK;
-                if (type == BS_AUTOCHECKBOX || type == BS_CHECKBOX)
+                if (type == BS_AUTOCHECKBOX || type == BS_CHECKBOX || type == BS_AUTORADIOBUTTON ||
+                    type == BS_RADIOBUTTON)
                     return answer(DrawCheckBox(hDlg, (const NMCUSTOMDRAW *)lParam, s));
             }
         }

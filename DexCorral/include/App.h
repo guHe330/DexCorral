@@ -225,6 +225,13 @@ public:
     // only / serial: undo nothing unless the newest step is that Corral's / that one
     bool UndoLastMove(CorralWindow *only = nullptr, unsigned serial = 0);
 
+    /// Undo for a look given to all Corrals, one step, in memory. Save before
+    /// the change; `self` may give the look its Corral had before a dialog
+    /// started previewing on it.
+    void SaveLookUndo(const CorralWindow *self = nullptr, const CorralWindowConfig *selfBefore = nullptr);
+    bool CanUndoLook() const { return lookUndo.saved; }
+    void UndoLookChange();
+
     void UpdateHookHiddenIcons();           // Push hidden icon list to shared memory
     void PositionHiddenIconsUnderCorrals(); // Reposition hidden icons to match corral scroll state
 
@@ -396,6 +403,13 @@ private:
     unsigned moveUndoSerial = 0;
     MoveUndoRecord pendingMoveUndo;            // corral == nullptr: none
     std::vector<MoveUndoRecord> moveUndoStack; // newest last
+    struct LookUndoRecord
+    {
+        bool saved = false;
+        std::vector<std::pair<CorralWindow *, CorralWindowConfig>> corrals;
+        AppearanceSettings defaultLook;
+        std::string defaultColorHex;
+    } lookUndo;
     void ClearMoveUndo();
     std::vector<RECT> GetAllCorralRects() const;
 

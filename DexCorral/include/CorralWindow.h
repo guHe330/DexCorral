@@ -158,6 +158,8 @@ public:
 
     /// Puts a whole look on this Corral and all its tabs, and redraws it
     void ApplyLook(const AppearanceSettings &look);
+    /// Redraws after the look in the config was changed directly
+    void RefreshLook();
 
     /**
      * Re-pins the corral band below all ordinary windows, with this corral on

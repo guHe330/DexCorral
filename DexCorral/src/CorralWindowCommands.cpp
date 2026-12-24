@@ -171,6 +171,9 @@ void CorralWindow::ShowContextMenu(int x, int y)
         // Undo Last Move: the newest move or resize of any Corral, up to ten steps back
         const bool canUndoMove = menuApp && menuApp->CanUndoMove();
         AppendMenuW(menu, MF_STRING | (canUndoMove ? 0 : MF_GRAYED), 18, Tr(Str::Menu_UndoMove));
+        // Undo Look Change: a look last given to all Corrals, one step
+        const bool canUndoLook = menuApp && menuApp->CanUndoLook();
+        AppendMenuW(menu, MF_STRING | (canUndoLook ? 0 : MF_GRAYED), 69, Tr(Str::Menu_UndoLook));
         if (config.Tabs.size() == 1) // With more tabs, Close Tab comes first
         {
             AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -427,6 +430,10 @@ void CorralWindow::ShowContextMenu(int x, int y)
         break;
     case 68:
         InvokeVerbOnFolder("paste");
+        break;
+    case 69:
+        if (App::GetInstance())
+            App::GetInstance()->UndoLookChange();
         break;
     }
 }

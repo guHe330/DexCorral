@@ -385,6 +385,11 @@ void CorralWindow::Show()
 void CorralWindow::ApplyLook(const AppearanceSettings &look)
 {
     Presets::ApplyLook(config, look);
+    RefreshLook();
+}
+
+void CorralWindow::RefreshLook()
+{
     // What is drawn right now follows the hover fade; start it from the new look
     SetCurrentHeaderOpacity(config.HeaderOpacity);
     SetCurrentBorderOpacity(config.BorderOpacity);

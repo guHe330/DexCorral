@@ -863,6 +863,9 @@ void App::ForgetCorral(CorralWindow *corral)
         topCorral = nullptr;
     if (hoverExpandedCorral == corral)
         hoverExpandedCorral = nullptr;
+    auto &saved = lookUndo.corrals;
+    saved.erase(std::remove_if(saved.begin(), saved.end(), [corral](const auto &s) { return s.first == corral; }),
+                saved.end());
 
     // Its undo steps go with it. The other steps stay valid: an icon is only
     // ever put back if it still lies where its own step left it.
@@ -1111,6 +1114,33 @@ void App::ApplyAppearanceToAllCorrals(const AppearanceSettings &settings,
         // on, so this is unconditional.
         corral->RecalculateLayout();
     }
+}
+
+void App::SaveLookUndo(const CorralWindow *self, const CorralWindowConfig *selfBefore)
+{
+    lookUndo = {};
+    for (auto &corral : corrals)
+        lookUndo.corrals.emplace_back(corral.get(), (corral.get() == self && selfBefore) ? *selfBefore
+                                                                                         : corral->GetConfig());
+    lookUndo.defaultLook = GetDefaultAppearance();
+    lookUndo.defaultColorHex = config.DefaultColorHex;
+    lookUndo.saved = !lookUndo.corrals.empty();
+}
+
+void App::UndoLookChange()
+{
+    if (!lookUndo.saved)
+        return;
+    for (auto &[corral, before] : lookUndo.corrals)
+    {
+        // A Corral removed since is forgotten (ForgetCorral); only those still here
+        Presets::CopyLook(corral->GetConfig(), before);
+        corral->RefreshLook();
+    }
+    SetDefaultAppearance(lookUndo.defaultLook);
+    SetDefaultColorHex(lookUndo.defaultColorHex);
+    lookUndo = {};
+    SaveConfig();
 }
 
 void App::ApplyLookToAllCorrals(const AppearanceSettings &look)
@@ -2465,7 +2495,11 @@ void App::ShowSettings()
 
     AppearanceSettings chosenLook;
     if (SettingsLookAt(&data, data.look, chosenLook))
+    {
+        if (desktopActive)
+            SaveLookUndo();
         ApplyLookToAllCorrals(chosenLook);
+    }
 
     const bool updatesSwitchedOn = data.checkUpdates && !config.CheckForUpdates;
     config.CheckForUpdates = data.checkUpdates;

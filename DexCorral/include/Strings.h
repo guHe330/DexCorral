@@ -172,7 +172,8 @@ enum class Str
     Menu_AddSpecialIcon,         // "Add Special Icon"
     Menu_ExcludeFromQuickHide,   // "Exclude from Quick-Hide"
     Menu_LockPosition,           // "Lock Position"
-    Menu_UndoMove,               // "Undo Last Move"
+    Menu_UndoMove,
+    Menu_UndoLook,               // "Undo Look Change": a look given to all Corrals               // "Undo Last Move"
     Menu_ExpandOnHover,          // "Expand on Hover" (rolled-up corrals)
     Menu_CloseTab,               // "Close Tab"
     Menu_DeleteCorral,           // "Delete Corral"
@@ -229,6 +230,8 @@ enum class Str
     Lbl_TintStrength,            // "Tint strength"
     Chk_AccentColor,             // "Windows accent color"
     Chk_UseAsDefault,            // save this style as the default for new corrals
+    Rdo_ThisCorral,              // first choice of "apply to": only this Corral
+    Btn_Before,                  // held down: the look before the dialog opened
     Chk_ApplyToAll,              // transfer only the settings touched in this session
     Chk_CopyStyleToAll,          // overwrite every corral's style with this one
     Btn_ResetToDefaults,         // "Reset to Defaults"

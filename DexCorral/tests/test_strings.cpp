@@ -128,7 +128,8 @@ TEST_F(GermanCatalog, AppearanceAccessKeysAreUniquePerPage) {
     };
     const std::vector<Str> always = {Str::Btn_SavePreset, Str::Btn_DeletePreset, Str::Lbl_Background, Str::Grp_Header,
                                      Str::Grp_Icons, Str::Chk_UseAsDefault, Str::Chk_ApplyToAll,
-                                     Str::Chk_CopyStyleToAll, Str::Btn_ResetToDefaults};
+                                     Str::Chk_CopyStyleToAll, Str::Btn_ResetToDefaults, Str::Rdo_ThisCorral,
+                                     Str::Btn_Before};
     const std::vector<std::vector<Str>> pages = {
         {Str::Lbl_Color, Str::Chk_AccentColor, Str::Grp_Opacity, Str::Lbl_Border},
         {Str::Lbl_Height, Str::Grp_Opacity, Str::Lbl_Font, Str::Lbl_Color, Str::Lbl_HeaderLabel},

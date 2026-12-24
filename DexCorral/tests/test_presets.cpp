@@ -311,3 +311,31 @@ TEST(Presets, SanitizeKeepsALongFontNameInAnotherScript)
         look.HeaderFontName += "\xC3\xA4";
     EXPECT_EQ(Presets::Sanitize(look).HeaderFontName, look.HeaderFontName);
 }
+
+TEST(Presets, CopyLookPutsBackEachTabsOwnLookAndNothingElse)
+{
+    CorralWindowConfig before;
+    before.TitleBarHeight = 40;
+    before.Tabs.resize(2);
+    before.Tabs[0].ColorHex = "#80112233";
+    before.Tabs[1].ColorHex = "#80445566";
+    before.Tabs[1].HeaderFontName = "Consolas";
+
+    CorralWindowConfig now = before;
+    Presets::ApplyLook(now, Presets::Classic()); // A look given to every Corral
+    now.Tabs[0].Files = {"a.txt"};               // Not part of the look: stays
+    now.Left = 500;
+
+    Presets::CopyLook(now, before);
+    EXPECT_EQ(now.TitleBarHeight, 40);
+    EXPECT_EQ(now.Tabs[0].ColorHex, "#80112233");
+    EXPECT_EQ(now.Tabs[1].ColorHex, "#80445566");
+    EXPECT_EQ(now.Tabs[1].HeaderFontName, "Consolas");
+    EXPECT_EQ(now.Tabs[0].Files, std::vector<std::string>{"a.txt"});
+    EXPECT_EQ(now.Left, 500);
+
+    now.Tabs.resize(3); // A tab added since: keeps the look it has
+    now.Tabs[2].ColorHex = "#FF000000";
+    Presets::CopyLook(now, before);
+    EXPECT_EQ(now.Tabs[2].ColorHex, "#FF000000");
+}
