@@ -276,8 +276,12 @@ void CorralWindow::UpdateLayeredContent()
             pixels[y * w + (w - 1)] = ChromeAlpha::PremultipliedOver(borderPixel, pixels[y * w + (w - 1)]);
     }
 
-    // Smart Snap: the edges this Corral shares with the one being moved, 2px in the accent colour
-    if (snapGuides)
+    // Smart Snap: the edges this Corral shares with the one being moved, 2px in the accent colour.
+    // All four while the Style Brush carries this Corral's look.
+    const unsigned guides =
+        styleBrushMark ? (LayoutMath::EDGE_TOP | LayoutMath::EDGE_BOTTOM | LayoutMath::EDGE_LEFT | LayoutMath::EDGE_RIGHT)
+                       : snapGuides;
+    if (guides)
     {
         const unsigned rgb = App::AccentRgb();
         const DWORD guide = ChromeAlpha::MakePremultiplied(255, (BYTE)(rgb >> 16), (BYTE)(rgb >> 8), (BYTE)rgb);
@@ -285,16 +289,16 @@ void CorralWindow::UpdateLayeredContent()
         {
             for (int x = 0; x < w; x++)
             {
-                if (snapGuides & LayoutMath::EDGE_TOP)
+                if (guides & LayoutMath::EDGE_TOP)
                     pixels[t * w + x] = guide;
-                if (snapGuides & LayoutMath::EDGE_BOTTOM)
+                if (guides & LayoutMath::EDGE_BOTTOM)
                     pixels[(h - 1 - t) * w + x] = guide;
             }
             for (int y = 0; y < h; y++)
             {
-                if (snapGuides & LayoutMath::EDGE_LEFT)
+                if (guides & LayoutMath::EDGE_LEFT)
                     pixels[y * w + t] = guide;
-                if (snapGuides & LayoutMath::EDGE_RIGHT)
+                if (guides & LayoutMath::EDGE_RIGHT)
                     pixels[y * w + (w - 1 - t)] = guide;
             }
         }

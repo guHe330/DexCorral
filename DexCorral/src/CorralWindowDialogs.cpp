@@ -32,6 +32,8 @@
 #include "DialogTemplate.h"
 #include "DialogSkin.h"
 #include "Presets.h"
+#include "AppearanceTools.h"
+#include "Wallpaper.h"
 #include "IconUtils.h"
 #include "ExtensionList.h"
 #include <vector>
@@ -675,12 +677,102 @@ static void AppearanceSyncAccentControls(HWND hDlg, const AppearanceDlgData *dat
     CheckDlgButton(hDlg, 135, accent ? BST_CHECKED : BST_UNCHECKED);
     EnableWindow(GetDlgItem(hDlg, 106), !accent);
     EnableWindow(GetDlgItem(hDlg, 115), !accent);
+    EnableWindow(GetDlgItem(hDlg, 180), !accent); // Their eyedroppers (IDC_APPEARANCE_PIPETTE)
+    EnableWindow(GetDlgItem(hDlg, 181), !accent);
+}
+
+// The eyedropper next to each colour: background, header text, tint
+static const WORD IDC_APPEARANCE_PIPETTE = 180;
+
+/// Gives the dialog a colour: `which` 0 the background, 1 the header text, 2 the
+/// icon tint. Its swatch, the "changed" flag and the live preview follow.
+static void AppearanceSetColor(HWND hDlg, AppearanceDlgData *data, int which, COLORREF color)
+{
+    char hex[16];
+    if (which == 0)
+    {
+        data->color = color;
+        data->colorChanged = true;
+        if (data->hBrush)
+            DeleteObject(data->hBrush);
+        data->hBrush = CreateSolidBrush(color);
+        InvalidateRect(GetDlgItem(hDlg, 105), nullptr, TRUE);
+        sprintf_s(hex, "#%02X%02X%02X%02X", data->alpha, GetRValue(color), GetGValue(color), GetBValue(color));
+        *data->colorHex = hex;
+    }
+    else if (which == 1)
+    {
+        data->fontColor = color;
+        data->fontColorChanged = true;
+        if (data->fontColorBrush)
+            DeleteObject(data->fontColorBrush);
+        data->fontColorBrush = CreateSolidBrush(color);
+        InvalidateRect(GetDlgItem(hDlg, 114), nullptr, TRUE);
+        sprintf_s(hex, "#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+        if (data->activeTabConfig)
+            data->activeTabConfig->HeaderFontColor = hex;
+    }
+    else
+    {
+        data->tintColor = color;
+        data->tintChanged = true;
+        if (data->tintColorBrush)
+            DeleteObject(data->tintColorBrush);
+        data->tintColorBrush = CreateSolidBrush(color);
+        InvalidateRect(GetDlgItem(hDlg, 118), nullptr, TRUE);
+        sprintf_s(hex, "#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+        if (data->corralConfig)
+            data->corralConfig->IconTintColor = hex;
+    }
+    AppearanceUpdateLivePreview(data);
+}
+
+static COLORREF AppearanceColorOf(const AppearanceDlgData *data, int which)
+{
+    return which == 0 ? data->color : which == 1 ? data->fontColor : data->tintColor;
+}
+
+static bool &AppearanceColorChanged(AppearanceDlgData *data, int which)
+{
+    return which == 0 ? data->colorChanged : which == 1 ? data->fontColorChanged : data->tintChanged;
+}
+
+/// "Change...": the Windows colour picker
+static void AppearanceChooseColor(HWND hDlg, AppearanceDlgData *data, int which)
+{
+    static COLORREF customColors[3][16] = {}; // Kept while Explorer runs, one set per colour
+    CHOOSECOLORW cc = {};
+    cc.lStructSize = sizeof(cc);
+    cc.hwndOwner = hDlg;
+    cc.lpCustColors = customColors[which];
+    cc.rgbResult = AppearanceColorOf(data, which);
+    cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+    if (ChooseColorW(&cc))
+        AppearanceSetColor(hDlg, data, which, cc.rgbResult);
+}
+
+/// "Eyedropper...": a colour from the wallpaper behind this Corral, shown live while it is picked
+static void AppearancePipette(HWND hDlg, AppearanceDlgData *data, int which)
+{
+    RECT corral = {};
+    if (data->corralWindow)
+        GetWindowRect(data->corralWindow->GetHWND(), &corral);
+    COLORREF color = AppearanceColorOf(data, which);
+    const bool wasChanged = AppearanceColorChanged(data, which);
+    if (!AppearanceTools::PickWallpaperColor(hDlg, corral, color,
+                                             [&](COLORREF c) { AppearanceSetColor(hDlg, data, which, c); }))
+    {
+        // The colour is back as it was, and so is whether it counts as changed
+        AppearanceColorChanged(data, which) = wasChanged;
+        AppearanceUpdateLivePreview(data);
+    }
 }
 
 // The preset row: list, "Save as...", "Delete"
 static const WORD IDC_APPEARANCE_PRESET = 170;
 static const WORD IDC_APPEARANCE_PRESET_SAVE = 171;
 static const WORD IDC_APPEARANCE_PRESET_DELETE = 172;
+static const WORD IDC_APPEARANCE_PRESET_GALLERY = 173;
 
 /// Puts a whole look into the dialog: every control, the live preview and
 /// the "changed" flags follow, as if the user had set each value by hand
@@ -910,6 +1002,74 @@ static void AppearanceDrawPreset(const DRAWITEMSTRUCT *d)
 }
 
 // Double-click on a slider: back to the default; holding "Before"
+/// "Gallery...": every preset as a large picture over the wallpaper. A look
+/// clicked there shows on the Corral at once; OK selects it in the list,
+/// Cancel brings back the look and the list from before.
+static void AppearanceOpenGallery(HWND hDlg, AppearanceDlgData *data)
+{
+    HWND combo = GetDlgItem(hDlg, IDC_APPEARANCE_PRESET);
+    std::vector<AppearanceTools::GalleryEntry> entries;
+    const int items = (int)SendMessageW(combo, CB_GETCOUNT, 0, 0);
+    for (int sel = 1; sel < items; sel++) // 0 is the prompt
+    {
+        AppearanceTools::GalleryEntry entry;
+        if (!AppearancePresetLookAt(sel, entry.look))
+            continue;
+        const LRESULT len = SendMessageW(combo, CB_GETLBTEXTLEN, sel, 0);
+        if (len > 0)
+        {
+            entry.name.resize((size_t)len + 1);
+            SendMessageW(combo, CB_GETLBTEXT, sel, (LPARAM)entry.name.data());
+            entry.name.resize((size_t)len);
+        }
+        entries.push_back(entry);
+    }
+
+    // What Cancel brings back
+    const AppearanceSettings before = AppearanceCurrentLook(data);
+    const int selectedBefore = (int)SendMessageW(combo, CB_GETCURSEL, 0, 0);
+    bool *const flags[] = {&data->colorChanged,         &data->borderOpacityChanged, &data->titleBarHeightChanged,
+                           &data->headerOpacityChanged, &data->fontChanged,          &data->fontColorChanged,
+                           &data->fontOpacityChanged,   &data->iconOpacityChanged,   &data->labelOpacityChanged,
+                           &data->tintChanged,          &data->iconSpacingXChanged,  &data->iconSpacingYChanged,
+                           &data->presetLoaded};
+    bool flagsBefore[std::size(flags)];
+    for (size_t i = 0; i < std::size(flags); i++)
+        flagsBefore[i] = *flags[i];
+
+    RECT corral = {};
+    if (data->corralWindow)
+        GetWindowRect(data->corralWindow->GetHWND(), &corral);
+    const std::wstring title =
+        data->activeTabConfig ? CorralWindow::Utf8ToWide(data->activeTabConfig->Title) : std::wstring(L"Corral");
+    bool previewed = false;
+    const int chosen = AppearanceTools::ShowPresetGallery(
+        hDlg, entries, selectedBefore - 1, corral, title,
+        [&](int i)
+        {
+            if (i >= 0 && i < (int)entries.size())
+            {
+                AppearanceLoadLook(hDlg, data, entries[i].look);
+                previewed = true;
+            }
+        });
+    if (chosen >= 0)
+    {
+        if (!previewed) // Kept as it was selected, without a click
+            AppearanceLoadLook(hDlg, data, entries[chosen].look);
+        SendMessageW(combo, CB_SETCURSEL, chosen + 1, 0);
+        data->presetLoaded = true;
+    }
+    else if (previewed)
+    {
+        AppearanceLoadLook(hDlg, data, before);
+        for (size_t i = 0; i < std::size(flags); i++)
+            *flags[i] = flagsBefore[i];
+        SendMessageW(combo, CB_SETCURSEL, selectedBefore, 0);
+    }
+    AppearanceSyncPresetButtons(hDlg);
+}
+
 static const UINT WM_APPEARANCE_SLIDER_RESET = WM_APP + 41; // wParam: slider id
 static const UINT WM_APPEARANCE_BEFORE = WM_APP + 42;       // wParam: 1 pressed, 0 released
 static const WORD IDC_APPEARANCE_BEFORE = 136;
@@ -1032,9 +1192,9 @@ static const int APPEARANCE_PAGES = 3;
 static void AppearanceShowPage(HWND hDlg, int page)
 {
     static const std::vector<int> controls[APPEARANCE_PAGES] = {
-        {150, 105, 106, 135, 151, 102, 103, 152, 122, 123},
-        {153, 110, 111, 154, 124, 125, 155, 112, 113, 156, 114, 115, 157, 126, 127},
-        {158, 116, 117, 159, 128, 129, 160, 118, 119, 161, 120, 121, 162, 130, 131, 163, 132, 133},
+        {150, 105, 106, 180, 135, 151, 102, 103, 152, 122, 123},
+        {153, 110, 111, 154, 124, 125, 155, 112, 113, 156, 114, 115, 181, 157, 126, 127},
+        {158, 116, 117, 159, 128, 129, 160, 118, 119, 182, 161, 120, 121, 162, 130, 131, 163, 132, 133},
     };
     for (int i = 0; i < APPEARANCE_PAGES; i++)
     {
@@ -1151,6 +1311,11 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
         DialogSkin::BringToFrontWhenShown(hDlg); // Owned by this Corral, which stays at the bottom
         AppearanceShowPage(hDlg, 0);
         AppearanceFillPresets(hDlg, "");
+        {
+            RECT wide = {0, 0, 170, 0}; // The names are longer than the closed list is wide
+            MapDialogRect(hDlg, &wide);
+            SendDlgItemMessageW(hDlg, IDC_APPEARANCE_PRESET, CB_SETDROPPEDWIDTH, wide.right, 0);
+        }
         CheckDlgButton(hDlg, IDC_APPEARANCE_THIS_ONLY, BST_CHECKED);
         for (int sliderId : APPEARANCE_SLIDERS)
             SetWindowSubclass(GetDlgItem(hDlg, sliderId), AppearanceSliderProc, 2, 0);
@@ -1268,33 +1433,14 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
     {
         int id = LOWORD(wParam);
 
-        if (id == 106)
-        { // Change Background Color
-            static COLORREF customColors[16] = {};
-            CHOOSECOLORW cc = {};
-            cc.lStructSize = sizeof(CHOOSECOLORW);
-            cc.hwndOwner = hDlg;
-            cc.lpCustColors = customColors;
-            cc.rgbResult = data->color;
-            cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-            if (ChooseColorW(&cc))
-            {
-                data->color = cc.rgbResult;
-                data->colorChanged = true;
-                if (data->hBrush)
-                    DeleteObject(data->hBrush);
-                data->hBrush = CreateSolidBrush(data->color);
-                InvalidateRect(GetDlgItem(hDlg, 105), nullptr, TRUE);
-
-                BYTE r = GetRValue(data->color);
-                BYTE g = GetGValue(data->color);
-                BYTE b = GetBValue(data->color);
-                char hexBuf[16];
-                sprintf_s(hexBuf, "#%02X%02X%02X%02X", data->alpha, r, g, b);
-                *data->colorHex = hexBuf;
-                AppearanceUpdateLivePreview(data);
-            }
+        if (id == 106 || id == 115 || id == 119)
+        { // Change...: background, header text, tint
+            AppearanceChooseColor(hDlg, data, id == 106 ? 0 : id == 115 ? 1 : 2);
+            return TRUE;
+        }
+        if (id >= IDC_APPEARANCE_PIPETTE && id < IDC_APPEARANCE_PIPETTE + 3)
+        {
+            AppearancePipette(hDlg, data, id - IDC_APPEARANCE_PIPETTE);
             return TRUE;
         }
 
@@ -1355,67 +1501,6 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
             return TRUE;
         }
 
-        if (id == 115)
-        { // Change Font Color
-            static COLORREF customFontColors[16] = {};
-            CHOOSECOLORW cc = {};
-            cc.lStructSize = sizeof(CHOOSECOLORW);
-            cc.hwndOwner = hDlg;
-            cc.lpCustColors = customFontColors;
-            cc.rgbResult = data->fontColor;
-            cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-            if (ChooseColorW(&cc))
-            {
-                data->fontColor = cc.rgbResult;
-                data->fontColorChanged = true;
-                if (data->fontColorBrush)
-                    DeleteObject(data->fontColorBrush);
-                data->fontColorBrush = CreateSolidBrush(data->fontColor);
-                InvalidateRect(GetDlgItem(hDlg, 114), nullptr, TRUE);
-
-                // Live preview
-                if (data->activeTabConfig)
-                {
-                    char hexBuf[16];
-                    sprintf_s(hexBuf, "#%02X%02X%02X", GetRValue(data->fontColor), GetGValue(data->fontColor), GetBValue(data->fontColor));
-                    data->activeTabConfig->HeaderFontColor = hexBuf;
-                    AppearanceUpdateLivePreview(data);
-                }
-            }
-            return TRUE;
-        }
-
-        if (id == 119)
-        { // Change Tint Color
-            static COLORREF customTintColors[16] = {};
-            CHOOSECOLORW cc = {};
-            cc.lStructSize = sizeof(CHOOSECOLORW);
-            cc.hwndOwner = hDlg;
-            cc.lpCustColors = customTintColors;
-            cc.rgbResult = data->tintColor;
-            cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-            if (ChooseColorW(&cc))
-            {
-                data->tintColor = cc.rgbResult;
-                data->tintChanged = true;
-                if (data->tintColorBrush)
-                    DeleteObject(data->tintColorBrush);
-                data->tintColorBrush = CreateSolidBrush(data->tintColor);
-                InvalidateRect(GetDlgItem(hDlg, 118), nullptr, TRUE);
-
-                if (data->corralConfig)
-                {
-                    char hexBuf[16];
-                    sprintf_s(hexBuf, "#%02X%02X%02X", GetRValue(data->tintColor), GetGValue(data->tintColor), GetBValue(data->tintColor));
-                    data->corralConfig->IconTintColor = hexBuf;
-                    AppearanceUpdateLivePreview(data);
-                }
-            }
-            return TRUE;
-        }
-
         if (id == IDC_APPEARANCE_RESET)
         { // Reset to Defaults: every control goes to the style a new corral would get
             if (App *app = App::GetInstance())
@@ -1423,6 +1508,12 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
                 AppearanceLoadLook(hDlg, data, app->GetDefaultAppearance());
                 data->presetLoaded = true; // A new Corral's tabs share one look, so OK gives it to every tab
             }
+            return TRUE;
+        }
+
+        if (id == IDC_APPEARANCE_PRESET_GALLERY)
+        {
+            AppearanceOpenGallery(hDlg, data);
             return TRUE;
         }
 
@@ -1763,9 +1854,10 @@ void CorralWindow::ShowAppearanceDialog()
 
     // Preset row
     p = AddDlgItem(p, WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP,
-                   10, APPEARANCE_PRESET_TOP, 118,
+                   10, APPEARANCE_PRESET_TOP, 74,
                    160, IDC_APPEARANCE_PRESET, 0xFFFF, DLG_CLASS_COMBOBOX, nullptr);
     itemCount++;
+    button(88, (short)(APPEARANCE_PRESET_TOP - 1), 40, IDC_APPEARANCE_PRESET_GALLERY, Tr(Str::Btn_Gallery), buttonStyle);
     button(132, (short)(APPEARANCE_PRESET_TOP - 1), 56, IDC_APPEARANCE_PRESET_SAVE, Tr(Str::Btn_SavePreset), buttonStyle);
     button(192, (short)(APPEARANCE_PRESET_TOP - 1), 44, IDC_APPEARANCE_PRESET_DELETE, Tr(Str::Btn_DeletePreset), buttonStyle);
 
@@ -1780,6 +1872,7 @@ void CorralWindow::ShowAppearanceDialog()
     text(LABEL_X, rowY(0), LABEL_W, 150, Tr(Str::Lbl_Color), labelStyle);
     swatch(0, 105);
     button(FIELD_X + 32, (short)(rowY(0) - 2), 58, 106, Tr(Str::Btn_Change), buttonStyle);
+    button(FIELD_X + 94, (short)(rowY(0) - 2), 52, IDC_APPEARANCE_PIPETTE, Tr(Str::Btn_Eyedropper), buttonStyle);
     button(FIELD_X, (short)(rowY(1) - 2), 146, 135, Tr(Str::Chk_AccentColor), checkStyle);
     slider(2, 151, Tr(Str::Grp_Opacity), 102, 103);
     slider(3, 152, Tr(Str::Lbl_Border), 122, 123);
@@ -1793,6 +1886,7 @@ void CorralWindow::ShowAppearanceDialog()
     text(LABEL_X, rowY(3), LABEL_W, 156, Tr(Str::Lbl_Color), labelStyle);
     swatch(3, 114);
     button(FIELD_X + 32, (short)(rowY(3) - 2), 58, 115, Tr(Str::Btn_Change), buttonStyle);
+    button(FIELD_X + 94, (short)(rowY(3) - 2), 52, IDC_APPEARANCE_PIPETTE + 1, Tr(Str::Btn_Eyedropper), buttonStyle);
     slider(4, 157, Tr(Str::Lbl_HeaderLabel), 126, 127);
 
     // Page 3: icons, all per Corral
@@ -1801,6 +1895,7 @@ void CorralWindow::ShowAppearanceDialog()
     text(LABEL_X, rowY(2), LABEL_W, 160, Tr(Str::Lbl_Tint), labelStyle);
     swatch(2, 118);
     button(FIELD_X + 32, (short)(rowY(2) - 2), 58, 119, Tr(Str::Btn_Change), buttonStyle);
+    button(FIELD_X + 94, (short)(rowY(2) - 2), 52, IDC_APPEARANCE_PIPETTE + 2, Tr(Str::Btn_Eyedropper), buttonStyle);
     slider(3, 161, Tr(Str::Lbl_TintStrength), 120, 121);
     slider(4, 162, Tr(Str::Lbl_Horiz), 130, 131);
     slider(5, 163, Tr(Str::Lbl_Vert), 132, 133);

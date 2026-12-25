@@ -339,3 +339,38 @@ TEST(Presets, CopyLookPutsBackEachTabsOwnLookAndNothingElse)
     Presets::CopyLook(now, before);
     EXPECT_EQ(now.Tabs[2].ColorHex, "#FF000000");
 }
+
+TEST(Presets, LookOfTakesTheCorralAndTheTabInFront)
+{
+    CorralWindowConfig source;
+    source.TitleBarHeight = 44;
+    source.IconTintStrength = 90;
+    source.Tabs.resize(2);
+    source.Tabs[0].ColorHex = "#80112233";
+    source.Tabs[1].ColorHex = "#C0445566";
+    source.Tabs[1].HeaderFontName = "Consolas";
+    source.Tabs[1].UseAccentColor = true;
+
+    const AppearanceSettings look = Presets::LookOf(source, 1);
+    EXPECT_EQ(look.TitleBarHeight, 44);
+    EXPECT_EQ(look.IconTintStrength, 90);
+    EXPECT_EQ(look.ColorHex, "#C0445566");
+    EXPECT_EQ(look.HeaderFontName, "Consolas");
+    EXPECT_TRUE(look.UseAccentColor);
+
+    // Style Brush: every tab of the Corral it is put on gets that look
+    CorralWindowConfig target;
+    target.Tabs.resize(3);
+    target.Tabs[2].Files = {"keep.txt"};
+    Presets::ApplyLook(target, look);
+    EXPECT_EQ(target.TitleBarHeight, 44);
+    for (const auto &tab : target.Tabs)
+    {
+        EXPECT_EQ(tab.ColorHex, "#C0445566");
+        EXPECT_EQ(tab.HeaderFontName, "Consolas");
+    }
+    EXPECT_EQ(target.Tabs[2].Files, std::vector<std::string>{"keep.txt"});
+
+    EXPECT_EQ(Presets::LookOf(source, 7).ColorHex, "#80112233"); // No such tab: the first
+    EXPECT_EQ(Presets::LookOf(CorralWindowConfig(), 0).TitleBarHeight, CorralWindowConfig().TitleBarHeight);
+}

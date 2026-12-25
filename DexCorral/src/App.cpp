@@ -52,6 +52,7 @@
 #include "ModernMenu.h"
 #include "Conflicts.h"
 #include "ExtensionList.h"
+#include "AppearanceTools.h"
 #include <CommCtrl.h>
 #include <commdlg.h>
 #include <ShlObj.h>
@@ -155,6 +156,7 @@ static volatile LONG s_RepinPending = 0;
 
 // Id of the one global hotkey the message window registers (quick-hide toggle)
 static const int QUICK_HIDE_HOTKEY_ID = 1;
+static const int STYLE_BRUSH_HOTKEY_ID = 2; // Esc, only while the Style Brush is on
 
 // Stop event — signaled by DLL_PROCESS_DETACH to tell the App message loop to quit
 static HANDLE g_AppStopEvent = nullptr;
@@ -430,6 +432,7 @@ void App::SetPaused(bool pause)
     if (pause && quickHideActive)
         ToggleQuickHide();
 
+    EndStyleBrush();
     config.Paused = pause;
     HookBridge::SetUserPaused(pause);
     DllLog(L"App::SetPaused: %s", pause ? L"paused" : L"resumed");
@@ -631,6 +634,7 @@ void App::ResumeFromStandby()
 
 void App::Shutdown()
 {
+    EndStyleBrush();
     if (quickHideHotkeyRegistered)
     {
         UnregisterHotKey(messageWindow, QUICK_HIDE_HOTKEY_ID);
@@ -863,6 +867,10 @@ void App::RepinBand(CorralWindow *newTop)
 
 void App::ForgetCorral(CorralWindow *corral)
 {
+    if (brushHover == corral)
+        brushHover = nullptr;
+    if (brushSource == corral)
+        EndStyleBrush();
     if (topCorral == corral)
         topCorral = nullptr;
     if (hoverExpandedCorral == corral)
@@ -1192,6 +1200,84 @@ void App::UndoLookChange()
     SetDefaultAppearance(lookUndo.defaultLook);
     SetDefaultColorHex(lookUndo.defaultColorHex);
     lookUndo = {};
+    SaveConfig();
+}
+
+void App::StartStyleBrush(CorralWindow *source)
+{
+    EndStyleBrush();
+    if (!source || !desktopActive || corrals.size() < 2)
+        return;
+    brushSource = source;
+    const CorralWindowConfig &cfg = source->GetConfig();
+    brushLook = Presets::LookOf(cfg, cfg.ActiveTabIndex);
+    brushUndoSaved = false;
+    // A global hot key, as no Corral has the keyboard: it is given back when the brush ends
+    brushEscRegistered = RegisterHotKey(messageWindow, STYLE_BRUSH_HOTKEY_ID, MOD_NOREPEAT, VK_ESCAPE) != FALSE;
+    const std::string tip =
+        brushLook.UseAccentColor ? AccentColor::Background(brushLook.ColorHex, accentRgb) : brushLook.ColorHex;
+    unsigned argb = 0xFF0078D4;
+    if (tip.size() >= 7 && tip[0] == '#')
+        sscanf_s(tip.c_str() + 1, "%x", &argb);
+    brushCursor = AppearanceTools::MakeStyleBrushCursor(argb & 0xFFFFFF);
+    source->SetStyleBrushMark(true);
+    DllLog(L"App: Style Brush on");
+}
+
+void App::EndStyleBrush()
+{
+    if (!brushSource)
+        return;
+    StyleBrushHover(nullptr); // The Corral under the brush gets its own look back
+    if (brushEscRegistered)
+        UnregisterHotKey(messageWindow, STYLE_BRUSH_HOTKEY_ID);
+    brushEscRegistered = false;
+    brushSource->SetStyleBrushMark(false);
+    brushSource = nullptr;
+    if (brushCursor)
+    {
+        if (GetCursor() == brushCursor)
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+        DestroyCursor(brushCursor);
+        brushCursor = nullptr;
+    }
+    DllLog(L"App: Style Brush off");
+}
+
+void App::StyleBrushHover(CorralWindow *over)
+{
+    if (over == brushHover)
+        return;
+    if (brushHover)
+    {
+        Presets::CopyLook(brushHover->GetConfig(), brushHoverBefore);
+        brushHover->RefreshLook();
+        brushHover = nullptr;
+    }
+    if (over && brushSource && over != brushSource)
+    {
+        brushHoverBefore = over->GetConfig();
+        brushHover = over;
+        over->ApplyLook(brushLook);
+    }
+}
+
+void App::StyleBrushClick(CorralWindow *target)
+{
+    if (!brushSource)
+        return;
+    if (!target || target == brushSource)
+    {
+        EndStyleBrush();
+        return;
+    }
+    StyleBrushHover(target); // Clicked before the brush moved over it
+    if (!brushUndoSaved)
+    {
+        SaveLookUndo(target, &brushHoverBefore);
+        brushUndoSaved = true;
+    }
+    brushHover = nullptr; // The look stays; the next move over it starts from it
     SaveConfig();
 }
 
@@ -2894,6 +2980,12 @@ LRESULT CALLBACK App::MessageWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
         return 0;
     }
 
+    if (app && uMsg == WM_HOTKEY && wParam == STYLE_BRUSH_HOTKEY_ID)
+    {
+        app->EndStyleBrush();
+        return 0;
+    }
+
     if (app && uMsg == WM_HOTKEY && wParam == QUICK_HIDE_HOTKEY_ID)
     {
         app->ToggleQuickHide();
@@ -3040,6 +3132,16 @@ LRESULT CALLBACK App::MessageWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
     if (app && uMsg == WM_REPIN_CORRALS)
     {
         InterlockedExchange(&s_RepinPending, 0);
+        // Another program in front ends the Style Brush; the desktop and the Corrals do not
+        if (app->StyleBrushActive())
+        {
+            wchar_t cls[64] = {};
+            if (HWND front = GetForegroundWindow())
+                GetClassNameW(front, cls, 64);
+            if (wcscmp(cls, L"Progman") && wcscmp(cls, L"WorkerW") && wcscmp(cls, L"DexCorralWindowClass") &&
+                wcscmp(cls, L"#32768"))
+                app->EndStyleBrush();
+        }
         // Skip while a corral drag owns the capture — this thread holds capture only
         // for the duration of a corral interaction, and reshuffling the z-order under
         // an in-flight drag buys nothing. The drag's own paths re-pin when it ends.

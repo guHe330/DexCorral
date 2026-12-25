@@ -159,6 +159,11 @@ void CorralWindow::ShowContextMenu(int x, int y)
 
         // The Corral
         AppendMenuW(menu, MF_STRING, 2, Tr(Str::Menu_Appearance));
+        // Style Brush: this Corral's look onto others, one click each; checked while it is on
+        const bool brushing = menuApp && menuApp->IsStyleBrushSource(this);
+        const bool others = menuApp && menuApp->GetCorrals().size() > 1;
+        AppendMenuW(menu, MF_STRING | (brushing ? MF_CHECKED : 0) | (others ? 0 : MF_GRAYED), 70,
+                    Tr(Str::Menu_StyleBrush));
         // Lock Position (blocks mouse move/resize; roll-up and system repositioning still work)
         AppendMenuW(menu, MF_STRING | (config.IsLocked ? MF_CHECKED : MF_UNCHECKED), 16,
                     Tr(Str::Menu_LockPosition));
@@ -273,6 +278,15 @@ void CorralWindow::ShowContextMenu(int x, int y)
         break;
     case 2:
         ShowAppearanceDialog();
+        break;
+    case 70:
+        if (App *app = App::GetInstance())
+        {
+            if (app->IsStyleBrushSource(this))
+                app->EndStyleBrush();
+            else
+                app->StartStyleBrush(this);
+        }
         break;
     case 3:
         ToggleCatchAll();

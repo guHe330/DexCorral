@@ -133,6 +133,32 @@ inline void ApplyLook(CorralWindowConfig &cfg, const AppearanceSettings &look)
     }
 }
 
+/// The look a Corral shows with tab `tabIndex` in front: its own settings and
+/// that tab's colour and font. ApplyLook puts it on a Corral as one.
+inline AppearanceSettings LookOf(const CorralWindowConfig &cfg, int tabIndex)
+{
+    AppearanceSettings look;
+    look.TitleBarHeight = cfg.TitleBarHeight;
+    look.HeaderOpacity = cfg.HeaderOpacity;
+    look.BorderOpacity = cfg.BorderOpacity;
+    look.IconOpacity = cfg.IconOpacity;
+    look.IconLabelOpacity = cfg.IconLabelOpacity;
+    look.IconTintColor = cfg.IconTintColor;
+    look.IconTintStrength = cfg.IconTintStrength;
+    look.IconSpacingXPercent = cfg.IconSpacingXPercent;
+    look.IconSpacingYPercent = cfg.IconSpacingYPercent;
+    if (cfg.Tabs.empty())
+        return look;
+    const CorralTabConfig &tab = cfg.Tabs[(tabIndex >= 0 && tabIndex < (int)cfg.Tabs.size()) ? tabIndex : 0];
+    look.ColorHex = tab.ColorHex;
+    look.UseAccentColor = tab.UseAccentColor;
+    look.HeaderFontName = tab.HeaderFontName;
+    look.HeaderFontSize = tab.HeaderFontSize;
+    look.HeaderFontColor = tab.HeaderFontColor;
+    look.HeaderFontOpacity = tab.HeaderFontOpacity;
+    return look;
+}
+
 /// Copies the look of one Corral onto another: its own settings and those of
 /// each tab, tab by tab while both have one. Nothing else (tabs, files, place).
 /// Puts back a look saved earlier, or shows it for a moment.
