@@ -369,6 +369,7 @@ static INT_PTR CALLBACK RenameDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM
         SendMessageW(hEdit, EM_SETSEL, 0, -1);
         SetFocus(hEdit);
         DialogSkin::Attach(hDlg, RENAME_FOOTER_TOP);
+        DialogSkin::BringToFrontWhenShown(hDlg); // Owned by a Corral, which stays at the bottom
 
         HWND hParent = GetParent(hDlg);
         if (hParent)
@@ -606,6 +607,11 @@ struct AppearanceDlgData
     // A preset was loaded: OK gives the look to every tab of the Corral, not only the active one
     bool presetLoaded;
 
+    // "Before": the look the Corral had when the dialog opened, shown while the button is held
+    const CorralWindowConfig *before;
+    CorralWindowConfig held; // The dialog's look, put back on release
+    bool showingBefore;
+
     // Checkboxes
     bool useAsDefault;
     bool applyChangesToAll;    // Apply only changed settings to all corrals
@@ -615,10 +621,17 @@ struct AppearanceDlgData
     CorralWindowConfig *corralConfig;
     CorralTabConfig *activeTabConfig;  // Active tab — font settings live here
     CorralWindow *corralWindow; // For triggering layout recalculation
+    HWND dialog = nullptr;      // The other Corrals' preview is coalesced on a timer of it
 };
+
+// The other Corrals follow the dialog a moment after the last change, not on every slider step
+static const UINT_PTR APPEARANCE_OTHERS_TIMER = 43;
+static const UINT APPEARANCE_OTHERS_DELAY = 60; // ms
 
 static void AppearanceUpdateLivePreview(AppearanceDlgData *data, bool relayout = false)
 {
+    if (data->dialog)
+        SetTimer(data->dialog, APPEARANCE_OTHERS_TIMER, APPEARANCE_OTHERS_DELAY, nullptr);
     if (relayout && data->corralWindow)
     {
         data->corralWindow->RecalculateLayout();
@@ -753,6 +766,44 @@ static AppearanceSettings AppearanceCurrentLook(const AppearanceDlgData *data)
     return look;
 }
 
+/// What "Apply only what I changed" takes along
+static AppearanceApplyFlags AppearanceChangedFlags(const AppearanceDlgData *data)
+{
+    AppearanceApplyFlags changed;
+    changed.Color = data->colorChanged;
+    changed.TitleBarHeight = data->titleBarHeightChanged;
+    changed.HeaderOpacity = data->headerOpacityChanged;
+    changed.BorderOpacity = data->borderOpacityChanged;
+    changed.Font = data->fontChanged;
+    changed.FontColor = data->fontColorChanged;
+    changed.FontOpacity = data->fontOpacityChanged;
+    changed.IconOpacity = data->iconOpacityChanged;
+    changed.IconLabelOpacity = data->labelOpacityChanged;
+    changed.Tint = data->tintChanged;
+    changed.Spacing = data->iconSpacingXChanged || data->iconSpacingYChanged;
+    return changed;
+}
+
+/// The other Corrals show what OK will do to them, as the choice at the bottom
+/// says; with "Just this Corral", or while Original is held, their own look
+static void AppearancePreviewOthers(HWND hDlg, AppearanceDlgData *data)
+{
+    KillTimer(hDlg, APPEARANCE_OTHERS_TIMER);
+    App *app = App::GetInstance();
+    if (!app || !data)
+        return;
+    const bool changes = IsDlgButtonChecked(hDlg, 108) == BST_CHECKED;
+    const bool everything = IsDlgButtonChecked(hDlg, 109) == BST_CHECKED;
+    if (data->showingBefore || (!changes && !everything))
+    {
+        app->PreviewLookOnOthers(data->corralWindow, nullptr, AppearanceApplyFlags());
+        return;
+    }
+    const AppearanceSettings look = AppearanceCurrentLook(data);
+    app->PreviewLookOnOthers(data->corralWindow, &look,
+                             everything ? AppearanceApplyFlags::All() : AppearanceChangedFlags(data));
+}
+
 static std::string AppearanceOwnPresetName(HWND hDlg);
 
 /// Only an own preset can be deleted
@@ -789,11 +840,10 @@ static void AppearanceFillPresets(HWND hDlg, const std::string &select)
     AppearanceSyncPresetButtons(hDlg);
 }
 
-/// The look of the list entry that is selected; false for the prompt
-static bool AppearancePresetAt(HWND hDlg, AppearanceSettings &look)
+/// The look of list entry `sel`; false for the prompt
+static bool AppearancePresetLookAt(int sel, AppearanceSettings &look)
 {
     const auto shipped = Presets::Shipped();
-    const int sel = (int)SendDlgItemMessageW(hDlg, IDC_APPEARANCE_PRESET, CB_GETCURSEL, 0, 0);
     if (sel >= 1 && sel <= (int)shipped.size())
     {
         look = shipped[sel - 1].look;
@@ -807,6 +857,154 @@ static bool AppearancePresetAt(HWND hDlg, AppearanceSettings &look)
         return true;
     }
     return false;
+}
+
+/// The look of the list entry that is selected; false for the prompt
+static bool AppearancePresetAt(HWND hDlg, AppearanceSettings &look)
+{
+    return AppearancePresetLookAt((int)SendDlgItemMessageW(hDlg, IDC_APPEARANCE_PRESET, CB_GETCURSEL, 0, 0), look);
+}
+
+/// One entry of the preset list: a small sample of the look (fill, opacity,
+/// header text colour) in front of its name
+static void AppearanceDrawPreset(const DRAWITEMSTRUCT *d)
+{
+    const DialogSkin::Palette c = DialogSkin::CurrentPalette();
+    const bool selected = (d->itemState & ODS_SELECTED) != 0;
+    const COLORREF back = selected ? c.accent : c.field;
+    HBRUSH brush = CreateSolidBrush(back);
+    FillRect(d->hDC, &d->rcItem, brush);
+    DeleteObject(brush);
+    if (d->itemID == (UINT)-1)
+        return;
+
+    const int dpi = GetDpiForWindow(d->hwndItem);
+    auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
+    RECT text = d->rcItem;
+    text.left += px(4);
+    AppearanceSettings look;
+    if (AppearancePresetLookAt((int)d->itemID, look))
+    {
+        const unsigned int argb = ParseHexColor(look.ColorHex, 0x99000000);
+        const COLORREF fill = look.UseAccentColor ? c.accent : RgbOf(argb);
+        const int a = look.UseAccentColor ? 255 : (int)((argb >> 24) & 0xFF);
+        auto mix = [a](int under, int over) { return (under * (255 - a) + over * a) / 255; };
+        const COLORREF shown = RGB(mix(GetRValue(back), GetRValue(fill)), mix(GetGValue(back), GetGValue(fill)),
+                                   mix(GetBValue(back), GetBValue(fill)));
+        RECT sample = {text.left, d->rcItem.top + px(3), text.left + px(30), d->rcItem.bottom - px(3)};
+        DialogSkin::FillRoundRect(d->hDC, sample, px(3), shown, selected ? c.onAccent : c.line, back);
+        SetBkMode(d->hDC, TRANSPARENT);
+        SetTextColor(d->hDC, RgbOf(ParseHexColor(look.HeaderFontColor, 0xFFFFFF)));
+        DrawTextW(d->hDC, L"Aa", -1, &sample, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        text.left = sample.right + px(6);
+    }
+    const int len = (int)SendMessageW(d->hwndItem, CB_GETLBTEXTLEN, d->itemID, 0);
+    if (len <= 0)
+        return;
+    std::wstring name(len + 1, L'\0');
+    SendMessageW(d->hwndItem, CB_GETLBTEXT, d->itemID, (LPARAM)name.data());
+    name.resize(len);
+    SetBkMode(d->hDC, TRANSPARENT);
+    SetTextColor(d->hDC, selected ? c.onAccent : c.text);
+    DrawTextW(d->hDC, name.c_str(), -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+}
+
+// Double-click on a slider: back to the default; holding "Before"
+static const UINT WM_APPEARANCE_SLIDER_RESET = WM_APP + 41; // wParam: slider id
+static const UINT WM_APPEARANCE_BEFORE = WM_APP + 42;       // wParam: 1 pressed, 0 released
+static const WORD IDC_APPEARANCE_BEFORE = 136;
+static const WORD IDC_APPEARANCE_THIS_ONLY = 137;
+static const int APPEARANCE_SLIDERS[] = {102, 122, 110, 124, 126, 116, 128, 120, 130, 132};
+
+/// The value a slider gets back from `look`, the look of a new Corral
+static int AppearanceSliderDefault(int id, const AppearanceSettings &look)
+{
+    switch (id)
+    {
+    case 102: return (ParseHexColor(look.ColorHex, 0x99000000) >> 24) & 0xFF;
+    case 122: return look.BorderOpacity;
+    case 110: return look.TitleBarHeight;
+    case 124: return look.HeaderOpacity;
+    case 126: return look.HeaderFontOpacity;
+    case 116: return look.IconOpacity;
+    case 128: return look.IconLabelOpacity;
+    case 120: return look.IconTintStrength;
+    case 130: return look.IconSpacingXPercent;
+    case 132: return look.IconSpacingYPercent;
+    }
+    return -1;
+}
+
+static LRESULT CALLBACK AppearanceSliderProc(HWND w, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+{
+    // A trackbar may not ask for double-clicks: tell the second click by time and place
+    static HWND lastWindow = nullptr;
+    static DWORD lastTime = 0;
+    static POINT lastPoint = {};
+    if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK)
+    {
+        const POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        const DWORD now = (DWORD)GetMessageTime();
+        const bool second = msg == WM_LBUTTONDBLCLK ||
+                            (w == lastWindow && now - lastTime <= GetDoubleClickTime() &&
+                             abs(pt.x - lastPoint.x) <= GetSystemMetrics(SM_CXDOUBLECLK) &&
+                             abs(pt.y - lastPoint.y) <= GetSystemMetrics(SM_CYDOUBLECLK));
+        lastWindow = second ? nullptr : w;
+        lastTime = now;
+        lastPoint = pt;
+        if (second)
+        {
+            PostMessageW(GetParent(w), WM_APPEARANCE_SLIDER_RESET, (WPARAM)GetDlgCtrlID(w), 0);
+            return 0; // Not a second page step
+        }
+    }
+    if (msg == WM_NCDESTROY)
+        RemoveWindowSubclass(w, AppearanceSliderProc, 2);
+    return DefSubclassProc(w, msg, wParam, lParam);
+}
+
+static LRESULT CALLBACK AppearanceBeforeProc(HWND w, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+{
+    switch (msg)
+    {
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+        SendMessageW(GetParent(w), WM_APPEARANCE_BEFORE, 1, 0);
+        break;
+    case WM_LBUTTONUP:
+    case WM_CAPTURECHANGED:
+    case WM_KILLFOCUS:
+        SendMessageW(GetParent(w), WM_APPEARANCE_BEFORE, 0, 0);
+        break;
+    case WM_KEYDOWN:
+        if (wParam == VK_SPACE)
+            SendMessageW(GetParent(w), WM_APPEARANCE_BEFORE, 1, 0);
+        break;
+    case WM_KEYUP:
+        if (wParam == VK_SPACE)
+            SendMessageW(GetParent(w), WM_APPEARANCE_BEFORE, 0, 0);
+        break;
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(w, AppearanceBeforeProc, 3);
+        break;
+    }
+    return DefSubclassProc(w, msg, wParam, lParam);
+}
+
+static void CopyTextToClipboard(HWND owner, const std::wstring &text)
+{
+    if (!OpenClipboard(owner))
+        return;
+    EmptyClipboard();
+    const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes))
+    {
+        memcpy(GlobalLock(mem), text.c_str(), bytes);
+        GlobalUnlock(mem);
+        if (!SetClipboardData(CF_UNICODETEXT, mem))
+            GlobalFree(mem);
+    }
+    CloseClipboard();
 }
 
 /// The name of the own preset that is selected; empty for the prompt and the shipped looks
@@ -824,7 +1022,7 @@ static const short APPEARANCE_DLG_W = 246;
 static const short APPEARANCE_PRESET_TOP = 10;                         // The preset row
 static const short APPEARANCE_STRIP_TOP = APPEARANCE_PRESET_TOP + 24;  // The page strip
 static const short APPEARANCE_PAGE_TOP = APPEARANCE_STRIP_TOP + 26;    // First row of a page
-static const short APPEARANCE_FOOTER_TOP = APPEARANCE_PAGE_TOP + 6 * 18 + 2 + 3 * 14 + 4;
+static const short APPEARANCE_FOOTER_TOP = APPEARANCE_PAGE_TOP + 6 * 18 + 2 + 52 + 4; // Pages, then "apply to"
 
 // The page strip: three buttons with consecutive ids
 static const WORD IDC_APPEARANCE_PAGE = 140;
@@ -856,6 +1054,7 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
     {
         data = (AppearanceDlgData *)lParam;
         SetWindowLongPtrW(hDlg, GWLP_USERDATA, (LONG_PTR)data);
+        data->dialog = hDlg;
 
         // Create brushes
         data->hBrush = CreateSolidBrush(data->color);
@@ -949,8 +1148,13 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
         SetDlgItemTextW(hDlg, 133, label);
 
         DialogSkin::Attach(hDlg, APPEARANCE_FOOTER_TOP);
+        DialogSkin::BringToFrontWhenShown(hDlg); // Owned by this Corral, which stays at the bottom
         AppearanceShowPage(hDlg, 0);
         AppearanceFillPresets(hDlg, "");
+        CheckDlgButton(hDlg, IDC_APPEARANCE_THIS_ONLY, BST_CHECKED);
+        for (int sliderId : APPEARANCE_SLIDERS)
+            SetWindowSubclass(GetDlgItem(hDlg, sliderId), AppearanceSliderProc, 2, 0);
+        SetWindowSubclass(GetDlgItem(hDlg, IDC_APPEARANCE_BEFORE), AppearanceBeforeProc, 3, 0);
 
         // Position below parent corral
         HWND hParent = GetParent(hDlg);
@@ -982,6 +1186,73 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
         }
         return TRUE;
     }
+    case WM_MEASUREITEM:
+    {
+        // Sent while the list is created, before WM_INITDIALOG: no data yet
+        auto *m = (MEASUREITEMSTRUCT *)lParam;
+        if (m && m->CtlID == IDC_APPEARANCE_PRESET)
+        {
+            // The closed list keeps the height of the buttons next to it; the open one has room for the sample
+            m->itemHeight = MulDiv(m->itemID == (UINT)-1 ? 16 : 22, GetDpiForWindow(hDlg), 96);
+            SetWindowLongPtrW(hDlg, DWLP_MSGRESULT, TRUE);
+            return TRUE;
+        }
+        break;
+    }
+    case WM_DRAWITEM:
+    {
+        const auto *d = (const DRAWITEMSTRUCT *)lParam;
+        if (d && d->CtlID == IDC_APPEARANCE_PRESET)
+        {
+            AppearanceDrawPreset(d);
+            return TRUE;
+        }
+        break; // Buttons: the skin
+    }
+    case WM_CONTEXTMENU:
+    {
+        // Right-click a colour: its HEX value to the clipboard
+        if (!data)
+            break;
+        const int ctrlId = GetDlgCtrlID((HWND)wParam);
+        const COLORREF color = ctrlId == 105 ? data->color : ctrlId == 114 ? data->fontColor : data->tintColor;
+        if (ctrlId != 105 && ctrlId != 114 && ctrlId != 118)
+            break;
+        wchar_t hex[8];
+        swprintf_s(hex, L"#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+        CopyTextToClipboard(hDlg, hex);
+        return TRUE;
+    }
+    case WM_APPEARANCE_SLIDER_RESET:
+        if (App *app = App::GetInstance())
+        {
+            const int value = AppearanceSliderDefault((int)wParam, app->GetDefaultAppearance());
+            if (value >= 0)
+                AppearanceSetSlider(hDlg, (int)wParam, value);
+        }
+        return TRUE;
+    case WM_APPEARANCE_BEFORE:
+        if (data && data->before && data->corralConfig && data->corralWindow && (wParam != 0) != data->showingBefore)
+        {
+            data->showingBefore = wParam != 0;
+            if (data->showingBefore)
+            {
+                data->held = *data->corralConfig;
+                Presets::CopyLook(*data->corralConfig, *data->before);
+            }
+            else
+                Presets::CopyLook(*data->corralConfig, data->held);
+            data->corralWindow->RefreshLook();
+            AppearancePreviewOthers(hDlg, data); // They show their look from before too
+        }
+        return TRUE;
+    case WM_TIMER:
+        if (wParam == APPEARANCE_OTHERS_TIMER)
+        {
+            AppearancePreviewOthers(hDlg, data);
+            return TRUE;
+        }
+        break;
     case WM_CTLCOLORSTATIC:
     {
         int ctrlId = GetDlgCtrlID((HWND)lParam);
@@ -1215,17 +1486,9 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
             return TRUE;
         }
 
-        // Mutual exclusion: checking one "apply to all" unchecks the other
-        if (id == 108 && HIWORD(wParam) == BN_CLICKED)
+        if ((id == IDC_APPEARANCE_THIS_ONLY || id == 108 || id == 109) && HIWORD(wParam) == BN_CLICKED)
         {
-            if (SendDlgItemMessageW(hDlg, 108, BM_GETCHECK, 0, 0) == BST_CHECKED)
-                SendDlgItemMessageW(hDlg, 109, BM_SETCHECK, BST_UNCHECKED, 0);
-            return TRUE;
-        }
-        if (id == 109 && HIWORD(wParam) == BN_CLICKED)
-        {
-            if (SendDlgItemMessageW(hDlg, 109, BM_GETCHECK, 0, 0) == BST_CHECKED)
-                SendDlgItemMessageW(hDlg, 108, BM_SETCHECK, BST_UNCHECKED, 0);
+            AppearancePreviewOthers(hDlg, data);
             return TRUE;
         }
 
@@ -1499,16 +1762,19 @@ void CorralWindow::ShowAppearanceDialog()
     };
 
     // Preset row
-    p = AddDlgItem(p, WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 10, APPEARANCE_PRESET_TOP, 118,
+    p = AddDlgItem(p, WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP,
+                   10, APPEARANCE_PRESET_TOP, 118,
                    160, IDC_APPEARANCE_PRESET, 0xFFFF, DLG_CLASS_COMBOBOX, nullptr);
     itemCount++;
     button(132, (short)(APPEARANCE_PRESET_TOP - 1), 56, IDC_APPEARANCE_PRESET_SAVE, Tr(Str::Btn_SavePreset), buttonStyle);
     button(192, (short)(APPEARANCE_PRESET_TOP - 1), 44, IDC_APPEARANCE_PRESET_DELETE, Tr(Str::Btn_DeletePreset), buttonStyle);
 
     // Page strip
-    button(10, APPEARANCE_STRIP_TOP, 62, IDC_APPEARANCE_PAGE, Tr(Str::Lbl_Background), buttonStyle | WS_GROUP);
-    button(74, APPEARANCE_STRIP_TOP, 62, IDC_APPEARANCE_PAGE + 1, Tr(Str::Grp_Header), buttonStyle);
-    button(138, APPEARANCE_STRIP_TOP, 62, IDC_APPEARANCE_PAGE + 2, Tr(Str::Grp_Icons), buttonStyle);
+    button(10, APPEARANCE_STRIP_TOP, 58, IDC_APPEARANCE_PAGE, Tr(Str::Lbl_Background), buttonStyle | WS_GROUP);
+    button(70, APPEARANCE_STRIP_TOP, 58, IDC_APPEARANCE_PAGE + 1, Tr(Str::Grp_Header), buttonStyle);
+    button(130, APPEARANCE_STRIP_TOP, 58, IDC_APPEARANCE_PAGE + 2, Tr(Str::Grp_Icons), buttonStyle);
+    // Held down: the look the Corral had when the dialog opened
+    button(194, APPEARANCE_STRIP_TOP, 42, IDC_APPEARANCE_BEFORE, Tr(Str::Btn_Before), buttonStyle | WS_GROUP);
 
     // Page 1: background. Colour and accent are per tab, the two opacities per Corral.
     text(LABEL_X, rowY(0), LABEL_W, 150, Tr(Str::Lbl_Color), labelStyle);
@@ -1539,11 +1805,13 @@ void CorralWindow::ShowAppearanceDialog()
     slider(4, 162, Tr(Str::Lbl_Horiz), 130, 131);
     slider(5, 163, Tr(Str::Lbl_Vert), 132, 133);
 
-    // On every page: what OK does beyond this Corral
+    // On every page: where OK puts the look, one choice; and the default for new Corrals
     const short CHECK_TOP = rowY(6) + 2;
-    button(LABEL_X, CHECK_TOP, 222, 107, Tr(Str::Chk_UseAsDefault), checkStyle | WS_GROUP);
-    button(LABEL_X, (short)(CHECK_TOP + 14), 222, 108, Tr(Str::Chk_ApplyToAll), checkStyle);
-    button(LABEL_X, (short)(CHECK_TOP + 28), 222, 109, Tr(Str::Chk_CopyStyleToAll), checkStyle);
+    const DWORD radioStyle = WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON;
+    button(LABEL_X, CHECK_TOP, 222, IDC_APPEARANCE_THIS_ONLY, Tr(Str::Rdo_ThisCorral), radioStyle | WS_GROUP | WS_TABSTOP);
+    button(LABEL_X, (short)(CHECK_TOP + 12), 222, 108, Tr(Str::Chk_ApplyToAll), radioStyle);
+    button(LABEL_X, (short)(CHECK_TOP + 24), 222, 109, Tr(Str::Chk_CopyStyleToAll), radioStyle);
+    button(LABEL_X, (short)(CHECK_TOP + 38), 222, 107, Tr(Str::Chk_UseAsDefault), checkStyle | WS_GROUP);
 
     // Footer: Reset to Defaults set apart on the left
     const short BTN_Y = APPEARANCE_FOOTER_TOP + 7;
@@ -1562,6 +1830,8 @@ void CorralWindow::ShowAppearanceDialog()
     dlgData.corralConfig = &config;
     dlgData.activeTabConfig = &GetActiveTab();
     dlgData.corralWindow = this;
+    const CorralWindowConfig before = config; // For "Before" and for undoing a look given to all Corrals
+    dlgData.before = &before;
 
     // Parse background color
     const std::string &colorHexRef = GetActiveTab().ColorHex;
@@ -1637,6 +1907,11 @@ void CorralWindow::ShowAppearanceDialog()
         (LPARAM)&dlgData);
     blockRaise--;
     PinToBandTop();
+
+    // The other Corrals get their own look back: on OK only for the moment, as
+    // the code below gives them the new one (and keeps the old one for undo)
+    if (App *previewing = App::GetInstance())
+        previewing->EndLookPreview(result != IDOK);
 
     if (result != IDOK)
     {
@@ -1723,22 +1998,12 @@ void CorralWindow::ShowAppearanceDialog()
                 app->SetDefaultAppearance(look);
             }
 
+            if (dlgData.applyChangesToAll || dlgData.applyEverythingToAll)
+                app->SaveLookUndo(this, &before);
             if (dlgData.applyChangesToAll)
             {
                 // Apply only the settings the user actually changed
-                AppearanceApplyFlags changed;
-                changed.Color = dlgData.colorChanged;
-                changed.TitleBarHeight = dlgData.titleBarHeightChanged;
-                changed.HeaderOpacity = dlgData.headerOpacityChanged;
-                changed.BorderOpacity = dlgData.borderOpacityChanged;
-                changed.Font = dlgData.fontChanged;
-                changed.FontColor = dlgData.fontColorChanged;
-                changed.FontOpacity = dlgData.fontOpacityChanged;
-                changed.IconOpacity = dlgData.iconOpacityChanged;
-                changed.IconLabelOpacity = dlgData.labelOpacityChanged;
-                changed.Tint = dlgData.tintChanged;
-                changed.Spacing = dlgData.iconSpacingXChanged || dlgData.iconSpacingYChanged;
-                app->ApplyAppearanceToAllCorrals(look, changed);
+                app->ApplyAppearanceToAllCorrals(look, AppearanceChangedFlags(&dlgData));
             }
             else if (dlgData.applyEverythingToAll)
             {

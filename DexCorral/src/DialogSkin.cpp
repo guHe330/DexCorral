@@ -44,6 +44,7 @@ namespace
 {
 const wchar_t *PROP_STATE = L"DexSkin";
 const wchar_t *PROP_ROLE = L"DexSkinRole";
+const wchar_t *PROP_FRONT = L"DexSkinFront"; // Set on a dialog that keeps its place in front
 const wchar_t *PROP_HOT = L"DexSkinHot";
 const wchar_t *PROP_DEFAULT = L"DexSkinDefault";
 const wchar_t *PROP_POS = L"DexSkinPos"; // Track bar: 1 + the position last painted
@@ -314,6 +315,8 @@ LRESULT DrawCheckBox(HWND hDlg, const NMCUSTOMDRAW *draw, const State *s)
     const bool checked = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED;
     const bool disabled = !IsWindowEnabled(box);
     const bool hot = (draw->uItemState & CDIS_HOT) != 0;
+    const LONG_PTR type = GetWindowLongPtrW(box, GWL_STYLE) & BS_TYPEMASK;
+    const bool radio = type == BS_AUTORADIOBUTTON || type == BS_RADIOBUTTON;
 
     HBRUSH back = CreateSolidBrush(behind);
     FillRect(dc, &r, back);
@@ -331,6 +334,15 @@ LRESULT DrawCheckBox(HWND hDlg, const NMCUSTOMDRAW *draw, const State *s)
     Smooth(dc, square, behind, [&](HDC big, int k)
     {
         const int n = size * k;
+        if (radio)
+        {
+            // A ring, and a dot in it when chosen
+            Shape(big, checked ? c.field : fill, edge, (checked ? 2 : 1) * k, true, 0, 0, n, n, 0);
+            if (checked)
+                Shape(big, disabled ? edge : c.accent, disabled ? edge : c.accent, k, true, n * 28 / 100,
+                      n * 28 / 100, n * 72 / 100, n * 72 / 100, 0);
+            return;
+        }
         Shape(big, fill, edge, k, false, 0, 0, n, n, 3 * k);
         if (checked)
         {
@@ -621,8 +633,69 @@ void MakePageTab(HWND hDlg, int id, bool selected)
     InvalidateRect(control, nullptr, FALSE);
 }
 
+static UINT ToFrontMessage()
+{
+    static const UINT message = RegisterWindowMessageW(L"DexCorral.DialogToFront");
+    return message;
+}
+
+void BringToFrontWhenShown(HWND hDlg)
+{
+    SetPropW(hDlg, PROP_FRONT, (HANDLE)1);
+    // Not yet on screen in WM_INITDIALOG: the message arrives once it is
+    if (const UINT message = ToFrontMessage())
+        PostMessageW(hDlg, message, 0, 0);
+}
+
+/// Topmost, without touching the activation. An owned dialog's owner stays
+/// where it is: a Corral keeps its place at the bottom
+static void MakeTopmost(HWND hDlg)
+{
+    SetWindowPos(hDlg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void BringToFront(HWND hDlg)
+{
+    // The program in front may refuse the activation; borrowing its input
+    // queue for the moment lets the dialog take it
+    HWND front = GetForegroundWindow();
+    const DWORD frontThread = front ? GetWindowThreadProcessId(front, nullptr) : 0;
+    const DWORD self = GetCurrentThreadId();
+    const bool attached = frontThread && frontThread != self && AttachThreadInput(self, frontThread, TRUE);
+    SetForegroundWindow(hDlg);
+    SetActiveWindow(hDlg);
+    if (attached)
+        AttachThreadInput(self, frontThread, FALSE);
+    // Only after the activation: activating a dialog owned by a Corral restacks
+    // the Corral with its dialogs, and that drops their topmost place
+    MakeTopmost(hDlg);
+}
+
 bool HandleMessage(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &result)
 {
+    // Before the skin's own: a dialog without the skin (high contrast) comes forward too
+    if (msg != 0 && msg == ToFrontMessage())
+    {
+        BringToFront(hDlg);
+        result = TRUE;
+        return true;
+    }
+    // Restacking the Corrals, or the owner Corral, can still take the topmost
+    // place away later: the dialog takes it back
+    if (msg == WM_WINDOWPOSCHANGED && GetPropW(hDlg, PROP_FRONT) && IsWindowVisible(hDlg) &&
+        !(GetWindowLongW(hDlg, GWL_EXSTYLE) & WS_EX_TOPMOST))
+    {
+        static bool restoring = false; // Should Windows refuse, once is enough
+        if (!restoring)
+        {
+            restoring = true;
+            MakeTopmost(hDlg);
+            restoring = false;
+        }
+    }
+    if (msg == WM_NCDESTROY)
+        RemovePropW(hDlg, PROP_FRONT);
+
     State *s = StateOf(hDlg);
     if (!s)
         return false;
@@ -699,7 +772,8 @@ bool HandleMessage(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &r
             if (_wcsicmp(cls, L"Button") == 0)
             {
                 const LONG_PTR type = GetWindowLongPtrW(header->hwndFrom, GWL_STYLE) & BS_TYPEMASK;
-                if (type == BS_AUTOCHECKBOX || type == BS_CHECKBOX)
+                if (type == BS_AUTOCHECKBOX || type == BS_CHECKBOX || type == BS_AUTORADIOBUTTON ||
+                    type == BS_RADIOBUTTON)
                     return answer(DrawCheckBox(hDlg, (const NMCUSTOMDRAW *)lParam, s));
             }
         }

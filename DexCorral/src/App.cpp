@@ -841,7 +841,11 @@ void App::RepinBand(CorralWindow *newTop)
     // first one processed on top.
     auto sink = [](CorralWindow *c)
     {
-        if (c && c->GetHWND())
+        // A Corral with a dialog of its own open (Windows disables the owner of
+        // a modal one) stays put: sinking it would pull the dialog down with it,
+        // behind every window, and take its place in front away. It cannot rise
+        // meanwhile (blockRaise), and it is pinned again once the dialog closes
+        if (c && c->GetHWND() && IsWindowEnabled(c->GetHWND()))
             SetWindowPos(c->GetHWND(), HWND_BOTTOM, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     };
@@ -863,6 +867,12 @@ void App::ForgetCorral(CorralWindow *corral)
         topCorral = nullptr;
     if (hoverExpandedCorral == corral)
         hoverExpandedCorral = nullptr;
+    auto &saved = lookUndo.corrals;
+    saved.erase(std::remove_if(saved.begin(), saved.end(), [corral](const auto &s) { return s.first == corral; }),
+                saved.end());
+    lookPreview.erase(std::remove_if(lookPreview.begin(), lookPreview.end(),
+                                     [corral](const auto &s) { return s.first == corral; }),
+                      lookPreview.end());
 
     // Its undo steps go with it. The other steps stay valid: an icon is only
     // ever put back if it still lies where its own step left it.
@@ -1041,76 +1051,148 @@ void App::SetDefaultAppearance(const AppearanceSettings &settings)
     config.DefaultIconSpacingYPercent = settings.IconSpacingYPercent;
 }
 
+/// Writes the parts of `settings` marked in `apply` into one Corral's config
+static void ApplyAppearanceFields(CorralWindowConfig &cfg, const AppearanceSettings &settings,
+                                  const AppearanceApplyFlags &apply)
+{
+    if (apply.Color)
+    {
+        for (auto &tab : cfg.Tabs)
+        {
+            tab.ColorHex = settings.ColorHex;
+            tab.UseAccentColor = settings.UseAccentColor;
+        }
+    }
+    if (apply.TitleBarHeight)
+    {
+        cfg.TitleBarHeight = settings.TitleBarHeight;
+    }
+    if (apply.HeaderOpacity)
+    {
+        cfg.HeaderOpacity = ChromeAlpha::ClampHeaderOpacity(settings.HeaderOpacity);
+    }
+    if (apply.BorderOpacity)
+    {
+        cfg.BorderOpacity = ChromeAlpha::ClampBorderOpacity(settings.BorderOpacity);
+    }
+    if (apply.Font || apply.FontColor || apply.FontOpacity)
+    {
+        // Font settings are per tab; like the colour, they go to every tab
+        for (auto &tab : cfg.Tabs)
+        {
+            if (apply.Font)
+            {
+                tab.HeaderFontName = settings.HeaderFontName;
+                tab.HeaderFontSize = settings.HeaderFontSize;
+            }
+            if (apply.FontColor)
+                tab.HeaderFontColor = settings.HeaderFontColor;
+            if (apply.FontOpacity)
+                tab.HeaderFontOpacity = ChromeAlpha::ClampTextOpacity(settings.HeaderFontOpacity);
+        }
+    }
+    if (apply.IconOpacity)
+    {
+        cfg.IconOpacity = settings.IconOpacity;
+    }
+    if (apply.IconLabelOpacity)
+    {
+        cfg.IconLabelOpacity = ChromeAlpha::ClampTextOpacity(settings.IconLabelOpacity);
+    }
+    if (apply.Tint)
+    {
+        cfg.IconTintColor = settings.IconTintColor;
+        cfg.IconTintStrength = settings.IconTintStrength;
+    }
+    if (apply.Spacing)
+    {
+        cfg.IconSpacingXPercent = settings.IconSpacingXPercent;
+        cfg.IconSpacingYPercent = settings.IconSpacingYPercent;
+    }
+}
+
 void App::ApplyAppearanceToAllCorrals(const AppearanceSettings &settings,
                                       const AppearanceApplyFlags &apply)
 {
     for (auto &corral : corrals)
     {
-        auto &cfg = corral->GetConfig();
-
-        if (apply.Color)
-        {
-            for (auto &tab : cfg.Tabs)
-            {
-                tab.ColorHex = settings.ColorHex;
-                tab.UseAccentColor = settings.UseAccentColor;
-            }
-        }
-        if (apply.TitleBarHeight)
-        {
-            cfg.TitleBarHeight = settings.TitleBarHeight;
-        }
+        ApplyAppearanceFields(corral->GetConfig(), settings, apply);
+        // What is drawn right now follows the hover fade: start the changed parts from the new look
+        const auto &cfg = corral->GetConfig();
         if (apply.HeaderOpacity)
-        {
-            cfg.HeaderOpacity = ChromeAlpha::ClampHeaderOpacity(settings.HeaderOpacity);
             corral->SetCurrentHeaderOpacity(cfg.HeaderOpacity);
-        }
         if (apply.BorderOpacity)
-        {
-            cfg.BorderOpacity = ChromeAlpha::ClampBorderOpacity(settings.BorderOpacity);
             corral->SetCurrentBorderOpacity(cfg.BorderOpacity);
-        }
-        if (apply.Font || apply.FontColor || apply.FontOpacity)
-        {
-            // Font settings are per tab; like the colour, they go to every tab
-            for (auto &tab : cfg.Tabs)
-            {
-                if (apply.Font)
-                {
-                    tab.HeaderFontName = settings.HeaderFontName;
-                    tab.HeaderFontSize = settings.HeaderFontSize;
-                }
-                if (apply.FontColor)
-                    tab.HeaderFontColor = settings.HeaderFontColor;
-                if (apply.FontOpacity)
-                    tab.HeaderFontOpacity = ChromeAlpha::ClampTextOpacity(settings.HeaderFontOpacity);
-            }
-        }
         if (apply.IconOpacity)
-        {
-            cfg.IconOpacity = settings.IconOpacity;
-            corral->SetCurrentOpacity(settings.IconOpacity);
-        }
-        if (apply.IconLabelOpacity)
-        {
-            cfg.IconLabelOpacity = ChromeAlpha::ClampTextOpacity(settings.IconLabelOpacity);
-        }
+            corral->SetCurrentOpacity(cfg.IconOpacity);
         if (apply.Tint)
-        {
-            cfg.IconTintColor = settings.IconTintColor;
-            cfg.IconTintStrength = settings.IconTintStrength;
-            corral->SetCurrentTintStrength(settings.IconTintStrength);
-        }
-        if (apply.Spacing)
-        {
-            cfg.IconSpacingXPercent = settings.IconSpacingXPercent;
-            cfg.IconSpacingYPercent = settings.IconSpacingYPercent;
-        }
+            corral->SetCurrentTintStrength(cfg.IconTintStrength);
 
         // Every branch above changes something the layout or the paint depends
         // on, so this is unconditional.
         corral->RecalculateLayout();
     }
+}
+
+void App::PreviewLookOnOthers(const CorralWindow *self, const AppearanceSettings *look,
+                              const AppearanceApplyFlags &apply)
+{
+    if (!desktopActive)
+        return;
+    if (lookPreview.empty())
+    {
+        if (!look)
+            return; // Nothing previewed yet: they already show their own look
+        for (auto &corral : corrals)
+            if (corral.get() != self)
+                lookPreview.emplace_back(corral.get(), corral->GetConfig());
+    }
+    for (auto &[corral, before] : lookPreview)
+    {
+        // Always from the look before, so "only what I changed" never piles up
+        Presets::CopyLook(corral->GetConfig(), before);
+        if (look)
+            ApplyAppearanceFields(corral->GetConfig(), *look, apply);
+        corral->RefreshLook();
+    }
+}
+
+void App::EndLookPreview(bool refresh)
+{
+    for (auto &[corral, before] : lookPreview)
+    {
+        Presets::CopyLook(corral->GetConfig(), before);
+        if (refresh)
+            corral->RefreshLook();
+    }
+    lookPreview.clear();
+}
+
+void App::SaveLookUndo(const CorralWindow *self, const CorralWindowConfig *selfBefore)
+{
+    lookUndo = {};
+    for (auto &corral : corrals)
+        lookUndo.corrals.emplace_back(corral.get(), (corral.get() == self && selfBefore) ? *selfBefore
+                                                                                         : corral->GetConfig());
+    lookUndo.defaultLook = GetDefaultAppearance();
+    lookUndo.defaultColorHex = config.DefaultColorHex;
+    lookUndo.saved = !lookUndo.corrals.empty();
+}
+
+void App::UndoLookChange()
+{
+    if (!lookUndo.saved)
+        return;
+    for (auto &[corral, before] : lookUndo.corrals)
+    {
+        // A Corral removed since is forgotten (ForgetCorral); only those still here
+        Presets::CopyLook(corral->GetConfig(), before);
+        corral->RefreshLook();
+    }
+    SetDefaultAppearance(lookUndo.defaultLook);
+    SetDefaultColorHex(lookUndo.defaultColorHex);
+    lookUndo = {};
+    SaveConfig();
 }
 
 void App::ApplyLookToAllCorrals(const AppearanceSettings &look)
@@ -1968,8 +2050,7 @@ static INT_PTR CALLBACK AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM 
         if (icon)
             SendDlgItemMessageW(hDlg, IDC_ABOUT_ICON, STM_SETICON, (WPARAM)icon, 0);
         DialogSkin::Attach(hDlg, ABOUT_FOOTER_TOP);
-        // Opened from the tray menu, with no owner window to bring it forward
-        SetForegroundWindow(hDlg);
+        DialogSkin::BringToFrontWhenShown(hDlg); // Opened from the tray menu, with no owner to bring it forward
         s_AboutDialog = hDlg;
         return TRUE;
     }
@@ -2006,7 +2087,7 @@ void App::ShowAbout()
     if (showing)
     {
         if (s_AboutDialog)
-            SetForegroundWindow(s_AboutDialog);
+            DialogSkin::BringToFront(s_AboutDialog);
         return;
     }
     showing = true;
@@ -2306,8 +2387,9 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPAR
         DialogSkin::MakeHint(hDlg, IDC_SET_HOTKEY_HINT);
         DialogSkin::MakeHint(hDlg, IDC_SET_DEBUG_HINT);
 
-        // Opened from the tray menu, with no owner window to bring it forward
-        SetForegroundWindow(hDlg);
+        // Opened from the tray menu, with no owner to bring it forward (the demo
+        // Corral, owned by it, stays in front with it)
+        DialogSkin::BringToFrontWhenShown(hDlg);
         s_SettingsDialog = hDlg;
         return TRUE;
     }
@@ -2386,7 +2468,7 @@ void App::ShowSettings()
     if (showing)
     {
         if (s_SettingsDialog)
-            SetForegroundWindow(s_SettingsDialog);
+            DialogSkin::BringToFront(s_SettingsDialog);
         return;
     }
     showing = true;
@@ -2465,7 +2547,11 @@ void App::ShowSettings()
 
     AppearanceSettings chosenLook;
     if (SettingsLookAt(&data, data.look, chosenLook))
+    {
+        if (desktopActive)
+            SaveLookUndo();
         ApplyLookToAllCorrals(chosenLook);
+    }
 
     const bool updatesSwitchedOn = data.checkUpdates && !config.CheckForUpdates;
     config.CheckForUpdates = data.checkUpdates;

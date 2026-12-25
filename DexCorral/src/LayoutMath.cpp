@@ -20,6 +20,8 @@
  */
 
 #include "LayoutMath.h"
+#include <climits>
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -316,5 +318,84 @@ namespace LayoutMath
 
         return {bestL, bestT};
     }
+
+unsigned SharedEdges(const RECT &a, const RECT &b, int gap, unsigned &edgesOfB)
+{
+    unsigned mine = 0;
+    edgesOfB = 0;
+    auto both = [&](unsigned ea, unsigned eb) { mine |= ea; edgesOfB |= eb; };
+    const bool acrossX = a.top < b.bottom && a.bottom > b.top; // Side by side
+    const bool acrossY = a.left < b.right && a.right > b.left; // One above the other
+    if (a.left == b.left)
+        both(EDGE_LEFT, EDGE_LEFT);
+    if (a.right == b.right)
+        both(EDGE_RIGHT, EDGE_RIGHT);
+    if (a.top == b.top)
+        both(EDGE_TOP, EDGE_TOP);
+    if (a.bottom == b.bottom)
+        both(EDGE_BOTTOM, EDGE_BOTTOM);
+    if (acrossX && a.left == b.right + gap)
+        both(EDGE_LEFT, EDGE_RIGHT);
+    if (acrossX && a.right + gap == b.left)
+        both(EDGE_RIGHT, EDGE_LEFT);
+    if (acrossY && a.top == b.bottom + gap)
+        both(EDGE_TOP, EDGE_BOTTOM);
+    if (acrossY && a.bottom + gap == b.top)
+        both(EDGE_BOTTOM, EDGE_TOP);
+    return mine;
+}
+
+bool SnapToEqualGap(RECT &r, const std::vector<RECT> &others, int distance)
+{
+    // The gaps the others already keep, side by side and one above the other
+    std::vector<int> gapsX, gapsY;
+    for (size_t i = 0; i < others.size(); i++)
+    {
+        for (size_t j = 0; j < others.size(); j++)
+        {
+            const RECT &p = others[i], &q = others[j];
+            if (i == j)
+                continue;
+            if (p.top < q.bottom && p.bottom > q.top && q.left > p.right)
+                gapsX.push_back(q.left - p.right);
+            if (p.left < q.right && p.right > q.left && q.top > p.bottom)
+                gapsY.push_back(q.top - p.bottom);
+        }
+    }
+
+    // The closest match over every neighbour, per axis
+    auto best = [distance](int current, const std::vector<int> &gaps, int &shift, int sign)
+    {
+        for (int g : gaps)
+        {
+            const int d = (g - current) * sign;
+            if (std::abs(g - current) < distance && (shift == INT_MAX || std::abs(d) < std::abs(shift)))
+                shift = d;
+        }
+    };
+    int dx = INT_MAX, dy = INT_MAX;
+    for (const RECT &o : others)
+    {
+        if (r.top < o.bottom && r.bottom > o.top)
+        {
+            if (r.left >= o.right)
+                best(r.left - o.right, gapsX, dx, +1); // Neighbour on the left: move right to widen
+            if (o.left >= r.right)
+                best(o.left - r.right, gapsX, dx, -1); // On the right: move left to widen
+        }
+        if (r.left < o.right && r.right > o.left)
+        {
+            if (r.top >= o.bottom)
+                best(r.top - o.bottom, gapsY, dy, +1);
+            if (o.top >= r.bottom)
+                best(o.top - r.bottom, gapsY, dy, -1);
+        }
+    }
+    if (dx != INT_MAX && dx != 0)
+        OffsetRect(&r, dx, 0);
+    if (dy != INT_MAX && dy != 0)
+        OffsetRect(&r, 0, dy);
+    return (dx != INT_MAX && dx != 0) || (dy != INT_MAX && dy != 0);
+}
 
 } // namespace LayoutMath

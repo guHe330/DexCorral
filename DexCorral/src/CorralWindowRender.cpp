@@ -36,6 +36,7 @@
 #include "TextLayer.h"
 #include "App.h"
 #include "AccentColor.h"
+#include "LayoutMath.h"
 #include "Strings.h"
 #include <windowsx.h>
 #include <uxtheme.h>
@@ -273,6 +274,30 @@ void CorralWindow::UpdateLayeredContent()
         // Right edge
         for (int y = 0; y < h; y++)
             pixels[y * w + (w - 1)] = ChromeAlpha::PremultipliedOver(borderPixel, pixels[y * w + (w - 1)]);
+    }
+
+    // Smart Snap: the edges this Corral shares with the one being moved, 2px in the accent colour
+    if (snapGuides)
+    {
+        const unsigned rgb = App::AccentRgb();
+        const DWORD guide = ChromeAlpha::MakePremultiplied(255, (BYTE)(rgb >> 16), (BYTE)(rgb >> 8), (BYTE)rgb);
+        for (int t = 0; t < 2 && t < w && t < h; t++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (snapGuides & LayoutMath::EDGE_TOP)
+                    pixels[t * w + x] = guide;
+                if (snapGuides & LayoutMath::EDGE_BOTTOM)
+                    pixels[(h - 1 - t) * w + x] = guide;
+            }
+            for (int y = 0; y < h; y++)
+            {
+                if (snapGuides & LayoutMath::EDGE_LEFT)
+                    pixels[y * w + t] = guide;
+                if (snapGuides & LayoutMath::EDGE_RIGHT)
+                    pixels[y * w + (w - 1 - t)] = guide;
+            }
+        }
     }
 
     // Now use GDI to draw content (text, icons) on top

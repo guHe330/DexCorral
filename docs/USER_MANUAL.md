@@ -60,7 +60,7 @@ Each Corral can hold multiple **tabs**, each with its own title, icon list, back
 **Moving icons between tabs:** drag the icons onto the tab you want them in, in the same Corral or in another one, or right-click an icon and pick the tab from **Move to Tab**. When you drag something in from the desktop or an Explorer window, resting on a tab for half a second brings that tab forward, and dropping straight onto a tab works too.
 
 ### Catch-All
-One tab can be the **Catch-All**: new files and shortcuts landing on the desktop are captured into it automatically. No tab is the Catch-All until you pick one: open the tab, right-click the Corral and choose **Catch-All (receives new files)**. Until then new files stay on the desktop.
+One tab can be the **Catch-All**: new files and shortcuts landing on the desktop are captured into it automatically. No tab is the Catch-All until you pick one: right-click the tab and choose **Catch-All (receives new files)**. Until then new files stay on the desktop.
 
 ### New Files by Extension
 A tab can also receive new desktop files by their extension, for example every new PDF. Right-click the tab and choose **New Files by Extension...**, then type the extensions, for example `pdf; docx; xlsx`. `*.pdf`, `.pdf` and `PDF` all mean the same, and a semicolon, comma or blank separates them. An empty field switches it off. The menu entry has a check mark while the tab has extensions.
@@ -82,7 +82,7 @@ It is a live view of that folder, and its icons are the real files, so dragging 
 
 The folder can be on the network: a share (`\\nas\photos`) or a mapped network drive. DexCorral asks in the background whether the share answers, without making the other Corrals wait for it. Until the first answer is in, the Corral shows **Connecting...**. While the share does not answer, for example at sign-in before the NAS is up, the Corral shows **Folder unavailable** and asks again: after ten seconds, then after twice as long each time, up to five minutes. It also asks at once when you move the pointer over the Corral. A share that answers is left alone, so a NAS can go to sleep: DexCorral asks it only when you do something in the Corral or the folder reports a change. Because many network devices do not report changes reliably, a network folder is also read again when you move the pointer over its Corral and the last reading is more than a minute old. Reading a large folder over a slow connection can make all Corrals pause for that moment.
 
-A local folder that is not there, for example on a USB drive that is not plugged in, also shows **Folder unavailable**. DexCorral looks for it again after five seconds, then after twice as long each time, up to once a minute, and right away when a drive is plugged in. It fills the Corral when it finds it. If the folder is gone for good, right-click the Corral and choose **Change Folder...**.
+A local folder that is not there, for example on a USB drive that is not plugged in, also shows **Folder unavailable**. DexCorral looks for it again after five seconds, then after twice as long each time, up to once a minute, and right away when a drive is plugged in. It fills the Corral when it finds it. If the folder is gone for good, right-click the tab and choose **Change Folder...**.
 
 #### Show only some file types
 A virtual tab can show only the files with certain extensions, for example only the PDFs in `Downloads`. Right-click the tab and choose **Filter by Extension...**, then type the extensions in the same way as for [New Files by Extension](#new-files-by-extension), for example `pdf; docx`. An empty field shows everything again. The menu entry has a check mark while the tab has a filter.
@@ -95,19 +95,19 @@ A virtual tab can show only the files with certain extensions, for example only 
 ## Managing Corrals
 
 ### Creating
-- Right-click the DexCorral **tray icon** (or the background of any Corral) and choose **Create New Corral**. DexCorral asks for its name straight away; press Esc to keep "New Corral" and name it later with **Rename Tab...**.
+- Right-click the DexCorral **tray icon** (or the free space of any Corral) and choose **Create New Corral**. DexCorral asks for its name straight away; press Esc to keep "New Corral" and name it later with **Rename Tab...**.
 - Choose **New Virtual Corral...** instead to pick a folder and create a Corral mirroring it.
 - The classic right-click menu of the desktop background offers **Create New Corral** and **New Virtual Corral...** as well, and creates the Corral where you clicked. Hold **Shift** while you right-click the desktop to get that menu; see [Known Limitations](#known-limitations) for why.
 
 ### Moving and Resizing
 - Drag the **title bar** to move a Corral.
-- Moved or resized one by accident? Right-click any Corral and choose **Undo Last Move**. The Corral goes back to where it was, and so do the desktop icons it pushed out of the way; an icon you have moved by hand since stays where you put it. Choose it again to go further back, up to ten steps through the last moves and resizes of all Corrals. The steps are forgotten when you sign out, pause DexCorral or change the set of monitors.
-- Drag any **edge or corner** to resize. While moving or resizing, Corrals snap to screen edges and align to other Corrals on the same monitor. Hold **Shift** while dragging to turn snapping off.
+- Moved or resized one by accident? Right-click the title bar of any Corral and choose **Undo Last Move**. The Corral goes back to where it was, and so do the desktop icons it pushed out of the way; an icon you have moved by hand since stays where you put it. Choose it again to go further back, up to ten steps through the last moves and resizes of all Corrals. The steps are forgotten when you sign out, pause DexCorral or change the set of monitors.
+- Drag any **edge or corner** to resize. While moving or resizing, Corrals snap to screen edges and align to other Corrals on the same monitor. Edges that line up, with the other Corral or at the usual small gap, light up in the accent colour on both Corrals, and a Corral moved beside a neighbour also snaps to a gap that two other Corrals already keep, so a row stays evenly spaced. Hold **Shift** while dragging to turn snapping off.
 - Drop a Corral onto another Corral's **title bar** to merge the two. DexCorral asks first. On Yes, the tabs of the Corral you dragged move into the other one, which keeps its place, size, Lock and other settings. On No, the dragged Corral goes back to where it came from. **Detach Tab** splits a tab off into its own Corral again.
 - Corrals are immune to **Win+D / Show Desktop**: they stay visible with your desktop.
 
 ### Lock Position
-Right-click a Corral and choose **Lock Position** to freeze it where it is. A locked Corral cannot be moved or resized with the mouse, and a small padlock appears in its title bar. Everything else keeps working: tabs still switch, double-clicking the title bar still rolls it up, and positions are still restored per monitor and resolution. Choose **Lock Position** again to unlock.
+Right-click a Corral's title bar and choose **Lock Position** to freeze it where it is. A locked Corral cannot be moved or resized with the mouse, and a small padlock appears in its title bar. Everything else keeps working: tabs still switch, double-clicking the title bar still rolls it up, and positions are still restored per monitor and resolution. Choose **Lock Position** again to unlock.
 
 Lock any Corral that sits where you drop files all day. An accidental drag moves the Corral and also pushes the desktop icons underneath it out of the way. **Undo Last Move** (see [Moving and Resizing](#moving-and-resizing)) takes that back, but only until you sign out.
 
@@ -115,6 +115,8 @@ Lock any Corral that sits where you drop files all day. An accidental drag moves
 Double-click the title bar to **roll up** a Corral so only the title bar remains visible. Double-click again to expand it.
 
 A rolled-up Corral also opens by itself while the mouse rests on it, and closes again when the mouse leaves. If one sits where your mouse often passes and keeps popping open, right-click it and uncheck **Expand on Hover**; it then only opens on a double-click.
+
+Dragging files works the same way: rest them on a rolled-up Corral for half a second and it opens, whatever **Expand on Hover** says, so you can drop into it. It rolls up again when you drop somewhere else or cancel the drag, and after a drop into it once the mouse leaves.
 
 ### Multi-Monitor
 DexCorral remembers **one arrangement for each set of connected monitors** and their resolutions.
@@ -126,28 +128,36 @@ DexCorral remembers **one arrangement for each set of connected monitors** and t
 - A change of resolution works the same way: the first time, Corrals keep their size and relative place; going back to the earlier resolution restores the arrangement you had there.
 
 ### Customizing
-Right-click a Corral's title bar or background:
+A Corral has two menus. Right-click a **tab** (the title bar) for the tab and the Corral itself, or the **free space** below it for what it shows. A rolled-up Corral is all title bar, so its settings stay in reach. With the keyboard, the **Menu** key or **Shift+F10** opens the tab menu when no icon is selected.
 
-<img src="assets/screenshots/menu-corral.png" alt="The Corral menu in light mode" width="230"> <img src="assets/screenshots/menu-corral-dark.png" alt="The Corral menu in dark mode" width="230">
+<img src="assets/screenshots/menu-corral.png" alt="The tab menu, from a right-click on the title bar, in light mode" width="172"> <img src="assets/screenshots/menu-corral-body.png" alt="The menu for the free space of a Corral in light mode" width="125"> <img src="assets/screenshots/menu-corral-dark.png" alt="The tab menu in dark mode" width="172"> <img src="assets/screenshots/menu-corral-body-dark.png" alt="The free-space menu in dark mode" width="125">
 
-- **Add Tab**: add a new tab to this Corral and name it.
+The tab and the Corral (right-click the title bar; a click on another tab first brings that tab forward):
+
+- **Add Tab**: add a new tab to this Corral and name it (also **Ctrl+T**).
+- **Rename Tab...**: change the current tab's title (also **F2** when no icon is selected).
 - **Detach Tab**: move the current tab out into its own Corral window (shown when the Corral has more than one tab).
-- **Rename Tab...**: change the current tab's title.
-- **Appearance...**: open the appearance dialog (see below).
 - **Change Folder...**: for virtual tabs, point the tab at a different folder. A tab named after its folder takes the name of the new one; a name you gave the tab yourself stays.
-- **View**: switch between **Small / Medium / Large Icons** and **Details** (a list with name, type, size, modified date, and cloud sync status for OneDrive files).
-- **Sort By**: on a normal tab, sorts the icons once by **Name** or **Type**; you can still drag them into any order afterwards, and new icons are added at the end. On a virtual tab it sets the standing sort column and direction, in every view.
+- **Close Tab**: remove the current tab (shown when the Corral has more than one tab). Contained icons return to the desktop.
 - **Catch-All (receives new files)**: make this tab the catch-all for new desktop items (normal tabs only).
 - **New Files by Extension...**: list the extensions of new desktop files this tab receives (normal tabs only, see [New Files by Extension](#new-files-by-extension)).
 - **Filter by Extension...**: on a virtual tab, show only the files with these extensions (see [Show only some file types](#show-only-some-file-types)).
-- **Add Special Icon**: add special shell items such as the Recycle Bin to the Corral (normal tabs only).
-- **Show Desktop Icons**: toggle visibility of all native desktop icons.
-- **Exclude from Quick-Hide**: keep this Corral visible while [Quick-Hide](#quick-hide) hides everything else.
+- **Appearance...**: open the appearance dialog (see below).
 - **Lock Position**: freeze this Corral so it cannot be moved or resized by mouse (see above).
-- **Undo Last Move**: put the last moved or resized Corral back (see [Moving and Resizing](#moving-and-resizing)).
+- **Exclude from Quick-Hide**: keep this Corral visible while [Quick-Hide](#quick-hide) hides everything else.
 - **Expand on Hover**: whether this Corral, when rolled up, opens under a resting mouse (see [Roll-Up](#roll-up)).
+- **Undo Last Move**: put the last moved or resized Corral back (see [Moving and Resizing](#moving-and-resizing)).
+- **Undo Look Change**: put back the looks of all Corrals after a look was given to all of them (see [Appearance Dialog](#appearance-dialog)).
+- **Delete Corral**: remove the Corral, when it has one tab left. Contained icons return to the desktop.
+
+What the tab shows (right-click free space):
+
+- **View**: switch between **Small / Medium / Large Icons** and **Details** (a list with name, type, size, modified date, and cloud sync status for OneDrive files).
+- **Sort By**: on a normal tab, sorts the icons once by **Name** or **Type**; you can still drag them into any order afterwards, and new icons are added at the end. On a virtual tab it sets the standing sort column and direction, in every view.
+- **Paste**: paste files from the clipboard, as **Ctrl+V** does (shown while the clipboard holds files).
+- **Show Desktop Icons**: toggle visibility of all native desktop icons.
+- **Add Special Icon**: add special shell items such as the Recycle Bin to the Corral (normal tabs only).
 - **Create New Corral / New Virtual Corral...**: same as the tray menu.
-- **Close Tab / Delete Corral**: remove the current tab, or the whole Corral if it's the last tab. Contained icons return to the desktop.
 
 ### Appearance Dialog
 **Appearance...** changes the look of a Corral, with a live preview on the Corral while you work. The settings are spread over three pages, chosen at the top:
@@ -166,11 +176,24 @@ The row above the pages works with **presets**, complete looks under a name:
 
 Saving and deleting a preset take effect at once and are not undone by **Cancel**.
 
-Three checkboxes at the bottom decide where the style goes when you press OK:
+At the bottom you choose where the style goes when you press OK, one of three:
 
-- **Save this style as the default for new Corrals**: Corrals you create from now on start with this look.
+- **Just this Corral**: the look stays on this Corral (the default).
 - **Apply only what I changed to all Corrals**: the settings you touched in this session, and only those, are copied to every Corral. Change just the border opacity and every Corral gets that border, keeping its own colours and fonts.
 - **Make all Corrals look like this one**: every setting in the dialog is copied to every Corral.
+
+With either of the last two chosen, the other Corrals already show the result while the dialog is open, so you see the whole desktop before you decide. Nothing is kept until **OK**: **Cancel**, or going back to **Just this Corral**, gives them their own look again, and so does holding **Original** for as long as you hold it.
+
+Below them, **Save this style as the default for new Corrals** makes Corrals you create from now on start with this look, whichever of the three you chose.
+
+A look given to all Corrals can be taken back: right-click any Corral's title bar and choose **Undo Look Change**. Every Corral and every tab gets the look it had before, including tabs that had a look of their own, and so do the defaults for new Corrals. It is one step, and it is forgotten when you sign out.
+
+A few aids while you work:
+
+- Hold down **Original** to see the look the Corral had when you opened the dialog; let go and your changes are back.
+- Double-click a slider to set it back to the value a new Corral gets.
+- Right-click a colour field to copy the colour as a HEX value such as `#1E90FF`.
+- The preset list shows a small sample of each look, in its colour and opacity with its header text colour.
 
 **Reset to Defaults** sets every control back to the look a new Corral would get. It previews live like any other change; OK then gives it to every tab of this Corral, and Cancel undoes it.
 
@@ -196,6 +219,7 @@ The tab title and the icon labels fade on their own sliders, so text can be dial
 - Drag any icon from the desktop and drop it onto a Corral.
 - Drag a file or folder from an Explorer window onto a Corral: DexCorral puts a shortcut to it on the desktop and adds that shortcut to the Corral. The original stays where it is.
 - If the cursor shows the no-drop sign, the Corral cannot take what you are dragging.
+- The line under the dragged icons says what a drop will do: **Assign to** the tab on a normal tab, where nothing moves on disk, or **Move to** / **Copy to** the folder on a virtual tab. If that tab has a filter, it also says how many of the files the filter will hide.
 - New desktop items land automatically in the tab that lists their extension, otherwise in the Catch-All tab, if one is set.
 
 ### Using
@@ -216,10 +240,11 @@ Click a Corral to give it the keyboard. It then behaves like an Explorer window:
 | Ctrl+Tab, Ctrl+Shift+Tab (or Ctrl+PgDn, Ctrl+PgUp) | Next / previous tab |
 | Typing a name | Jump to the icon that starts with it |
 | Enter, Alt+Enter | Open, Properties |
-| F2, Delete, Ctrl+C / X / V | Rename, delete, copy / cut / paste |
+| F2, Delete, Ctrl+C / X / V | Rename (the tab when no icon is selected), delete, copy / cut / paste |
 | Ctrl+A, Esc | Select all, clear the selection |
 | F5 | Reload |
-| Menu key | Context menu |
+| Ctrl+T | Add a tab |
+| Menu key, Shift+F10 | Context menu |
 | Backspace | Up one folder (virtual tabs) |
 
 ### Right-Click Menu
@@ -229,7 +254,7 @@ Right-clicking an icon shows the standard Windows context menu (Open, Cut, Copy,
 
 Double-click an empty spot on the desktop to hide everything at once: all native desktop icons and all corrals (they fade out). Double-click the desktop again to bring everything back exactly as it was.
 
-- Corrals can opt out: right-click a corral and check **Exclude from Quick-Hide** to keep it visible while everything else hides.
+- Corrals can opt out: right-click a Corral's title bar and check **Exclude from Quick-Hide** to keep it visible while everything else hides.
 - Double-clicking the **tray icon** does the same, and so does the tray menu's **Quick-Hide Everything** entry.
 - Quick-hide is temporary: restarting DexCorral always restores your normal desktop.
 - For a keyboard shortcut, open **Settings** in the tray menu, click the **Quick-Hide hotkey** field and press the keys, for example Ctrl+Alt+H. Backspace in the field removes it. There is none by default.
@@ -261,7 +286,7 @@ The settings window holds the options that apply to DexCorral as a whole. Change
 
 - **Language**: switch the interface between English and German, without a restart. The installer asks once at install time; this overrides that, and for the portable package it is the only place the language is set.
 - **Windows and menus**: whether DexCorral's dialogs and menus are light or dark. **Like Windows** follows the app mode set in Windows; **Light** and **Dark** override it.
-- **Look**: a list of ready-made looks: **Automatic (Windows accent color)**, **Classic Blue** (the look DexCorral starts with), **Light Glass**, **Dark Glass**, **Graphite** and **Compact**. Choosing one shows it on an example Corral next to the settings window; the example cannot be clicked and disappears with the window. **OK** puts the look on every Corral and every tab and uses it for new Corrals; this replaces looks you tuned by hand in the Appearance dialog and cannot be undone. **Keep current look** and **Cancel** change nothing. Presets you saved yourself in the Appearance dialog are in the list too.
+- **Look**: a list of ready-made looks: **Automatic (Windows accent color)**, **Classic Blue** (the look DexCorral starts with), **Light Glass**, **Dark Glass**, **Graphite** and **Compact**. Choosing one shows it on an example Corral next to the settings window; the example cannot be clicked and disappears with the window. **OK** puts the look on every Corral and every tab and uses it for new Corrals; this replaces looks you tuned by hand in the Appearance dialog, and **Undo Look Change** in the title-bar menu of any Corral puts them back. **Keep current look** and **Cancel** change nothing. Presets you saved yourself in the Appearance dialog are in the list too.
 - **Export presets...** and **Import presets...**: write your own presets to a file and read such a file, to carry looks to another PC or to share them. Importing replaces an own preset of the same name and takes effect at once.
 - **Check for Updates Automatically**: off by default. When on, DexCorral asks the GitHub Releases API whether a newer version exists, at start if the last check is 24 hours old or older and then once every 24 hours while it runs, and shows a tray balloon if so. It never downloads or installs anything. See [Privacy](PRIVACY.md#the-update-check) for exactly what the request sends.
 - **Quick-Hide hotkey**: see [Quick-Hide](#quick-hide).
@@ -340,7 +365,7 @@ Which of the two you use is your choice. To use DexCorral, uninstall Stardock Fe
 - **Network folders**: whether a share answers is checked in the background before DexCorral touches it, but the folder itself is read on the thread all Corrals share. If a share stops answering in the two seconds after such a check, or while the folder is being read, Corrals can stall once until Windows gives up on it. A new network Corral is empty until the first check has answered.
 - **"Create New Corral" missing from the desktop menu**: DexCorral adds its entries to the classic desktop menu. Since the customizable context menu that Microsoft introduced with [KB5127936](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/10/kb5127936-windows-11-25h2-26h2-update) (October 2026, rolled out in phases; seen here after [KB5132061](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/11/kb5132061-windows-11-24h2-25h2-26h2-security-update), build 26200.9974), a plain right-click on the desktop shows the new menu, which does not list DexCorral. The registry setting that used to make the classic menu the default no longer has an effect there.
   - **Hold Shift and right-click the desktop**: this opens the classic menu with both entries. Microsoft describes it on the KB5127936 page: "To see more options, hold down Shift and right-click on your desktop."
-  - Or create Corrals from the tray menu or from the right-click menu of any Corral.
+  - Or create Corrals from the tray menu or from the menu of any Corral's free space.
 
 ## Troubleshooting
 

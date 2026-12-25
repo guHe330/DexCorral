@@ -130,6 +130,15 @@ public:
     void ApplyAppearanceToAllCorrals(const AppearanceSettings &settings,
                                      const AppearanceApplyFlags &apply);
 
+    /// While the Appearance dialog of `self` is open: the other Corrals show
+    /// what its OK would do to them (`look` with `apply`, as above), or their
+    /// own look again for a null `look`. Their looks from before are kept until
+    /// EndLookPreview puts them back: with `refresh` false when OK applies the
+    /// look right after, so nothing flickers.
+    void PreviewLookOnOthers(const CorralWindow *self, const AppearanceSettings *look,
+                             const AppearanceApplyFlags &apply);
+    void EndLookPreview(bool refresh);
+
     /// Puts a whole look (a preset) on every Corral and all their tabs, and
     /// makes it the look of new Corrals. The caller saves.
     void ApplyLookToAllCorrals(const AppearanceSettings &look);
@@ -224,6 +233,13 @@ public:
     /// `only`: undo only if the last step is that Corral's. True if a step was undone.
     // only / serial: undo nothing unless the newest step is that Corral's / that one
     bool UndoLastMove(CorralWindow *only = nullptr, unsigned serial = 0);
+
+    /// Undo for a look given to all Corrals, one step, in memory. Save before
+    /// the change; `self` may give the look its Corral had before a dialog
+    /// started previewing on it.
+    void SaveLookUndo(const CorralWindow *self = nullptr, const CorralWindowConfig *selfBefore = nullptr);
+    bool CanUndoLook() const { return lookUndo.saved; }
+    void UndoLookChange();
 
     void UpdateHookHiddenIcons();           // Push hidden icon list to shared memory
     void PositionHiddenIconsUnderCorrals(); // Reposition hidden icons to match corral scroll state
@@ -396,6 +412,14 @@ private:
     unsigned moveUndoSerial = 0;
     MoveUndoRecord pendingMoveUndo;            // corral == nullptr: none
     std::vector<MoveUndoRecord> moveUndoStack; // newest last
+    struct LookUndoRecord
+    {
+        bool saved = false;
+        std::vector<std::pair<CorralWindow *, CorralWindowConfig>> corrals;
+        AppearanceSettings defaultLook;
+        std::string defaultColorHex;
+    } lookUndo;
+    std::vector<std::pair<CorralWindow *, CorralWindowConfig>> lookPreview; // The others' looks before a preview
     void ClearMoveUndo();
     std::vector<RECT> GetAllCorralRects() const;
 

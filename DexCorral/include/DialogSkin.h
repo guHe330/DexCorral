@@ -73,6 +73,15 @@ void FillRoundRect(HDC dc, const RECT &r, int radius, COLORREF fill, COLORREF bo
 /// with the buttons begins, in dialog units; negative for no footer.
 void Attach(HWND hDlg, int footerTopDlu);
 
+/// Call in WM_INITDIALOG: once the dialog is on screen, it goes in front of
+/// every other window and takes the activation (see BringToFront)
+void BringToFrontWhenShown(HWND hDlg);
+
+/// Puts the dialog in front of every other window, even of those always on top,
+/// and activates it. DexCorral's dialogs have no owner to bring them forward or
+/// are owned by a Corral, which stays at the bottom of the desktop
+void BringToFront(HWND hDlg);
+
 /// True if the skin answered the message; return `result` from the dialog procedure then
 bool HandleMessage(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &result);
 

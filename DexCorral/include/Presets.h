@@ -133,6 +133,31 @@ inline void ApplyLook(CorralWindowConfig &cfg, const AppearanceSettings &look)
     }
 }
 
+/// Copies the look of one Corral onto another: its own settings and those of
+/// each tab, tab by tab while both have one. Nothing else (tabs, files, place).
+/// Puts back a look saved earlier, or shows it for a moment.
+inline void CopyLook(CorralWindowConfig &to, const CorralWindowConfig &from)
+{
+    to.TitleBarHeight = from.TitleBarHeight;
+    to.HeaderOpacity = from.HeaderOpacity;
+    to.BorderOpacity = from.BorderOpacity;
+    to.IconOpacity = from.IconOpacity;
+    to.IconLabelOpacity = from.IconLabelOpacity;
+    to.IconTintColor = from.IconTintColor;
+    to.IconTintStrength = from.IconTintStrength;
+    to.IconSpacingXPercent = from.IconSpacingXPercent;
+    to.IconSpacingYPercent = from.IconSpacingYPercent;
+    for (size_t i = 0; i < to.Tabs.size() && i < from.Tabs.size(); i++)
+    {
+        to.Tabs[i].ColorHex = from.Tabs[i].ColorHex;
+        to.Tabs[i].UseAccentColor = from.Tabs[i].UseAccentColor;
+        to.Tabs[i].HeaderFontName = from.Tabs[i].HeaderFontName;
+        to.Tabs[i].HeaderFontSize = from.Tabs[i].HeaderFontSize;
+        to.Tabs[i].HeaderFontColor = from.Tabs[i].HeaderFontColor;
+        to.Tabs[i].HeaderFontOpacity = from.Tabs[i].HeaderFontOpacity;
+    }
+}
+
 // ---- Own presets: looks the user saved under a name ----
 
 constexpr size_t MAX_NAME = 40; // Characters

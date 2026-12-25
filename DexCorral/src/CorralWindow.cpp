@@ -331,8 +331,9 @@ int CorralWindow::MessageBoxBehind(const wchar_t *body, const wchar_t *title, UI
 {
     // The box is owned by this corral. Windows keeps an owner right behind its
     // active popup, and would lift this corral and the others with it.
+    // The box itself goes in front of every window: this corral stays at the bottom
     blockRaise++;
-    const int answer = MessageBoxW(hwnd, body, title, flags);
+    const int answer = MessageBoxW(hwnd, body, title, flags | MB_TOPMOST | MB_SETFOREGROUND);
     blockRaise--;
     PinToBandTop(); // Whatever moved anyway goes back
     return answer;
@@ -385,6 +386,11 @@ void CorralWindow::Show()
 void CorralWindow::ApplyLook(const AppearanceSettings &look)
 {
     Presets::ApplyLook(config, look);
+    RefreshLook();
+}
+
+void CorralWindow::RefreshLook()
+{
     // What is drawn right now follows the hover fade; start it from the new look
     SetCurrentHeaderOpacity(config.HeaderOpacity);
     SetCurrentBorderOpacity(config.BorderOpacity);
@@ -1157,6 +1163,12 @@ LRESULT CALLBACK CorralWindow::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, L
             // Alt+Enter comes as a system key. Every other Alt key stays with
             // DefWindowProc (Alt+F4, Alt+Space).
             if (wParam == VK_RETURN && window->OnKeyDown(wParam))
+                return 0;
+            break;
+        case WM_CONTEXTMENU:
+            // Shift+F10. The Apps key is handled in OnKeyDown; a mouse click
+            // already opened its menu on the button-down.
+            if (lParam == -1 && (GetKeyState(VK_F10) & 0x8000) && window->OnKeyDown(VK_APPS))
                 return 0;
             break;
         case WM_SYSCHAR:

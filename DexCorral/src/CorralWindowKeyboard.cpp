@@ -295,7 +295,9 @@ void CorralWindow::ShowContextMenuForFocusedIcon()
         ShowShellContextMenu(selectedIcon, pt.x, pt.y);
         return;
     }
-    ShowContextMenu(Dpi(4), GetTitleBarHeight() / 2);
+    // No icon: the menu of the active tab, as if it had been right-clicked
+    RECT tab = GetTabRect(config.ActiveTabIndex);
+    ShowContextMenu(tab.left + Dpi(4), GetTitleBarHeight() / 2);
 }
 
 // ============================================================================
@@ -368,7 +370,8 @@ bool CorralWindow::OnKeyDown(WPARAM vk)
             StartIconRename(selectedIcon);
             return true;
         }
-        return false;
+        ShowRenameDialog(); // No icon selected: the tab
+        return true;
 
     case VK_F5:
         LoadFiles();
@@ -448,6 +451,14 @@ bool CorralWindow::OnKeyDown(WPARAM vk)
         else
             OpenSelection();
         return true;
+
+    case 'T':
+        if (ctrl)
+        {
+            AddTabAndName();
+            return true;
+        }
+        return false;
 
     case 'A':
         if (ctrl)
