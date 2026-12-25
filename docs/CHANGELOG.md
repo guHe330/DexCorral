@@ -14,6 +14,9 @@ All notable changes to DexCorral will be documented in this file. Format follows
 - **Undo Look Change** in the title-bar menu takes back a look given to all Corrals, from the Appearance window or from **Look** in Settings, and puts back every tab's own look. In the Appearance window, holding **Original** shows the look from before, double-clicking a slider resets it, and right-clicking a colour copies its HEX value. ([#251](https://github.com/guHe330/DexCorral/issues/251))
 - **Filter by Extension...** in the menu of a virtual tab: it shows only the files with the extensions you list, such as `pdf`, for example to see just the PDFs in `Downloads`. Folders stay visible so you can still open them. ([#249](https://github.com/guHe330/DexCorral/issues/249))
 
+### Fixed
+- DexCorral's windows come up in front of every other window and active, without a click: Settings and About from the tray menu, and Appearance, the name prompts and the questions a Corral asks. A Corral's dialogs used to open behind any window above the Corral. ([#251](https://github.com/guHe330/DexCorral/issues/251))
+
 ## [1.5.2] - 2026-12-21
 
 ### Fixed
