@@ -130,6 +130,15 @@ public:
     void ApplyAppearanceToAllCorrals(const AppearanceSettings &settings,
                                      const AppearanceApplyFlags &apply);
 
+    /// While the Appearance dialog of `self` is open: the other Corrals show
+    /// what its OK would do to them (`look` with `apply`, as above), or their
+    /// own look again for a null `look`. Their looks from before are kept until
+    /// EndLookPreview puts them back: with `refresh` false when OK applies the
+    /// look right after, so nothing flickers.
+    void PreviewLookOnOthers(const CorralWindow *self, const AppearanceSettings *look,
+                             const AppearanceApplyFlags &apply);
+    void EndLookPreview(bool refresh);
+
     /// Puts a whole look (a preset) on every Corral and all their tabs, and
     /// makes it the look of new Corrals. The caller saves.
     void ApplyLookToAllCorrals(const AppearanceSettings &look);
@@ -410,6 +419,7 @@ private:
         AppearanceSettings defaultLook;
         std::string defaultColorHex;
     } lookUndo;
+    std::vector<std::pair<CorralWindow *, CorralWindowConfig>> lookPreview; // The others' looks before a preview
     void ClearMoveUndo();
     std::vector<RECT> GetAllCorralRects() const;
 

@@ -7,7 +7,7 @@ All notable changes to DexCorral will be documented in this file. Format follows
 ### Changed
 - A Corral has two shorter menus instead of one long one: right-click a tab (the title bar) for the tab and the Corral settings, or the free space for view, sorting, **Paste** and new Corrals. Right-clicking another tab first brings it forward. **Ctrl+T** adds a tab, **F2** renames the tab when no icon is selected, and **Shift+F10** opens the menu like the Menu key. ([#251](https://github.com/guHe330/DexCorral/issues/251))
 
-- The Appearance window asks where the look goes with one choice instead of three checkboxes: **Just this Corral**, **Apply only what I changed to all Corrals** or **Make all Corrals look like this one**. The preset list shows a small sample of each look. ([#251](https://github.com/guHe330/DexCorral/issues/251))
+- The Appearance window asks where the look goes with one choice instead of three checkboxes: **Just this Corral**, **Apply only what I changed to all Corrals** or **Make all Corrals look like this one**. With one of the last two chosen, the other Corrals show the result while the window is open; it is kept only on **OK**. The preset list shows a small sample of each look. ([#251](https://github.com/guHe330/DexCorral/issues/251))
 
 ### Added
 - Moving Corrals and dropping onto them say more: edges that line up light up on both Corrals while you move or resize one, a Corral also snaps to the gap two others keep, a rolled-up Corral opens when files rest on it during a drag, and the line under the dragged icons says what the drop will do (**Assign to** a tab, **Move to** or **Copy to** a virtual tab's folder, and how many its filter will hide). ([#251](https://github.com/guHe330/DexCorral/issues/251))

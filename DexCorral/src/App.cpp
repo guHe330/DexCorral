@@ -866,6 +866,9 @@ void App::ForgetCorral(CorralWindow *corral)
     auto &saved = lookUndo.corrals;
     saved.erase(std::remove_if(saved.begin(), saved.end(), [corral](const auto &s) { return s.first == corral; }),
                 saved.end());
+    lookPreview.erase(std::remove_if(lookPreview.begin(), lookPreview.end(),
+                                     [corral](const auto &s) { return s.first == corral; }),
+                      lookPreview.end());
 
     // Its undo steps go with it. The other steps stay valid: an icon is only
     // ever put back if it still lies where its own step left it.
@@ -1044,76 +1047,121 @@ void App::SetDefaultAppearance(const AppearanceSettings &settings)
     config.DefaultIconSpacingYPercent = settings.IconSpacingYPercent;
 }
 
+/// Writes the parts of `settings` marked in `apply` into one Corral's config
+static void ApplyAppearanceFields(CorralWindowConfig &cfg, const AppearanceSettings &settings,
+                                  const AppearanceApplyFlags &apply)
+{
+    if (apply.Color)
+    {
+        for (auto &tab : cfg.Tabs)
+        {
+            tab.ColorHex = settings.ColorHex;
+            tab.UseAccentColor = settings.UseAccentColor;
+        }
+    }
+    if (apply.TitleBarHeight)
+    {
+        cfg.TitleBarHeight = settings.TitleBarHeight;
+    }
+    if (apply.HeaderOpacity)
+    {
+        cfg.HeaderOpacity = ChromeAlpha::ClampHeaderOpacity(settings.HeaderOpacity);
+    }
+    if (apply.BorderOpacity)
+    {
+        cfg.BorderOpacity = ChromeAlpha::ClampBorderOpacity(settings.BorderOpacity);
+    }
+    if (apply.Font || apply.FontColor || apply.FontOpacity)
+    {
+        // Font settings are per tab; like the colour, they go to every tab
+        for (auto &tab : cfg.Tabs)
+        {
+            if (apply.Font)
+            {
+                tab.HeaderFontName = settings.HeaderFontName;
+                tab.HeaderFontSize = settings.HeaderFontSize;
+            }
+            if (apply.FontColor)
+                tab.HeaderFontColor = settings.HeaderFontColor;
+            if (apply.FontOpacity)
+                tab.HeaderFontOpacity = ChromeAlpha::ClampTextOpacity(settings.HeaderFontOpacity);
+        }
+    }
+    if (apply.IconOpacity)
+    {
+        cfg.IconOpacity = settings.IconOpacity;
+    }
+    if (apply.IconLabelOpacity)
+    {
+        cfg.IconLabelOpacity = ChromeAlpha::ClampTextOpacity(settings.IconLabelOpacity);
+    }
+    if (apply.Tint)
+    {
+        cfg.IconTintColor = settings.IconTintColor;
+        cfg.IconTintStrength = settings.IconTintStrength;
+    }
+    if (apply.Spacing)
+    {
+        cfg.IconSpacingXPercent = settings.IconSpacingXPercent;
+        cfg.IconSpacingYPercent = settings.IconSpacingYPercent;
+    }
+}
+
 void App::ApplyAppearanceToAllCorrals(const AppearanceSettings &settings,
                                       const AppearanceApplyFlags &apply)
 {
     for (auto &corral : corrals)
     {
-        auto &cfg = corral->GetConfig();
-
-        if (apply.Color)
-        {
-            for (auto &tab : cfg.Tabs)
-            {
-                tab.ColorHex = settings.ColorHex;
-                tab.UseAccentColor = settings.UseAccentColor;
-            }
-        }
-        if (apply.TitleBarHeight)
-        {
-            cfg.TitleBarHeight = settings.TitleBarHeight;
-        }
+        ApplyAppearanceFields(corral->GetConfig(), settings, apply);
+        // What is drawn right now follows the hover fade: start the changed parts from the new look
+        const auto &cfg = corral->GetConfig();
         if (apply.HeaderOpacity)
-        {
-            cfg.HeaderOpacity = ChromeAlpha::ClampHeaderOpacity(settings.HeaderOpacity);
             corral->SetCurrentHeaderOpacity(cfg.HeaderOpacity);
-        }
         if (apply.BorderOpacity)
-        {
-            cfg.BorderOpacity = ChromeAlpha::ClampBorderOpacity(settings.BorderOpacity);
             corral->SetCurrentBorderOpacity(cfg.BorderOpacity);
-        }
-        if (apply.Font || apply.FontColor || apply.FontOpacity)
-        {
-            // Font settings are per tab; like the colour, they go to every tab
-            for (auto &tab : cfg.Tabs)
-            {
-                if (apply.Font)
-                {
-                    tab.HeaderFontName = settings.HeaderFontName;
-                    tab.HeaderFontSize = settings.HeaderFontSize;
-                }
-                if (apply.FontColor)
-                    tab.HeaderFontColor = settings.HeaderFontColor;
-                if (apply.FontOpacity)
-                    tab.HeaderFontOpacity = ChromeAlpha::ClampTextOpacity(settings.HeaderFontOpacity);
-            }
-        }
         if (apply.IconOpacity)
-        {
-            cfg.IconOpacity = settings.IconOpacity;
-            corral->SetCurrentOpacity(settings.IconOpacity);
-        }
-        if (apply.IconLabelOpacity)
-        {
-            cfg.IconLabelOpacity = ChromeAlpha::ClampTextOpacity(settings.IconLabelOpacity);
-        }
+            corral->SetCurrentOpacity(cfg.IconOpacity);
         if (apply.Tint)
-        {
-            cfg.IconTintColor = settings.IconTintColor;
-            cfg.IconTintStrength = settings.IconTintStrength;
-            corral->SetCurrentTintStrength(settings.IconTintStrength);
-        }
-        if (apply.Spacing)
-        {
-            cfg.IconSpacingXPercent = settings.IconSpacingXPercent;
-            cfg.IconSpacingYPercent = settings.IconSpacingYPercent;
-        }
+            corral->SetCurrentTintStrength(cfg.IconTintStrength);
 
         // Every branch above changes something the layout or the paint depends
         // on, so this is unconditional.
         corral->RecalculateLayout();
     }
+}
+
+void App::PreviewLookOnOthers(const CorralWindow *self, const AppearanceSettings *look,
+                              const AppearanceApplyFlags &apply)
+{
+    if (!desktopActive)
+        return;
+    if (lookPreview.empty())
+    {
+        if (!look)
+            return; // Nothing previewed yet: they already show their own look
+        for (auto &corral : corrals)
+            if (corral.get() != self)
+                lookPreview.emplace_back(corral.get(), corral->GetConfig());
+    }
+    for (auto &[corral, before] : lookPreview)
+    {
+        // Always from the look before, so "only what I changed" never piles up
+        Presets::CopyLook(corral->GetConfig(), before);
+        if (look)
+            ApplyAppearanceFields(corral->GetConfig(), *look, apply);
+        corral->RefreshLook();
+    }
+}
+
+void App::EndLookPreview(bool refresh)
+{
+    for (auto &[corral, before] : lookPreview)
+    {
+        Presets::CopyLook(corral->GetConfig(), before);
+        if (refresh)
+            corral->RefreshLook();
+    }
+    lookPreview.clear();
 }
 
 void App::SaveLookUndo(const CorralWindow *self, const CorralWindowConfig *selfBefore)

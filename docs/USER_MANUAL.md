@@ -182,6 +182,8 @@ At the bottom you choose where the style goes when you press OK, one of three:
 - **Apply only what I changed to all Corrals**: the settings you touched in this session, and only those, are copied to every Corral. Change just the border opacity and every Corral gets that border, keeping its own colours and fonts.
 - **Make all Corrals look like this one**: every setting in the dialog is copied to every Corral.
 
+With either of the last two chosen, the other Corrals already show the result while the dialog is open, so you see the whole desktop before you decide. Nothing is kept until **OK**: **Cancel**, or going back to **Just this Corral**, gives them their own look again, and so does holding **Original** for as long as you hold it.
+
 Below them, **Save this style as the default for new Corrals** makes Corrals you create from now on start with this look, whichever of the three you chose.
 
 A look given to all Corrals can be taken back: right-click any Corral's title bar and choose **Undo Look Change**. Every Corral and every tab gets the look it had before, including tabs that had a look of their own, and so do the defaults for new Corrals. It is one step, and it is forgotten when you sign out.

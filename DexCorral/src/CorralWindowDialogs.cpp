@@ -620,10 +620,17 @@ struct AppearanceDlgData
     CorralWindowConfig *corralConfig;
     CorralTabConfig *activeTabConfig;  // Active tab — font settings live here
     CorralWindow *corralWindow; // For triggering layout recalculation
+    HWND dialog = nullptr;      // The other Corrals' preview is coalesced on a timer of it
 };
+
+// The other Corrals follow the dialog a moment after the last change, not on every slider step
+static const UINT_PTR APPEARANCE_OTHERS_TIMER = 43;
+static const UINT APPEARANCE_OTHERS_DELAY = 60; // ms
 
 static void AppearanceUpdateLivePreview(AppearanceDlgData *data, bool relayout = false)
 {
+    if (data->dialog)
+        SetTimer(data->dialog, APPEARANCE_OTHERS_TIMER, APPEARANCE_OTHERS_DELAY, nullptr);
     if (relayout && data->corralWindow)
     {
         data->corralWindow->RecalculateLayout();
@@ -756,6 +763,44 @@ static AppearanceSettings AppearanceCurrentLook(const AppearanceDlgData *data)
     look.IconSpacingXPercent = data->iconSpacingX;
     look.IconSpacingYPercent = data->iconSpacingY;
     return look;
+}
+
+/// What "Apply only what I changed" takes along
+static AppearanceApplyFlags AppearanceChangedFlags(const AppearanceDlgData *data)
+{
+    AppearanceApplyFlags changed;
+    changed.Color = data->colorChanged;
+    changed.TitleBarHeight = data->titleBarHeightChanged;
+    changed.HeaderOpacity = data->headerOpacityChanged;
+    changed.BorderOpacity = data->borderOpacityChanged;
+    changed.Font = data->fontChanged;
+    changed.FontColor = data->fontColorChanged;
+    changed.FontOpacity = data->fontOpacityChanged;
+    changed.IconOpacity = data->iconOpacityChanged;
+    changed.IconLabelOpacity = data->labelOpacityChanged;
+    changed.Tint = data->tintChanged;
+    changed.Spacing = data->iconSpacingXChanged || data->iconSpacingYChanged;
+    return changed;
+}
+
+/// The other Corrals show what OK will do to them, as the choice at the bottom
+/// says; with "Just this Corral", or while Original is held, their own look
+static void AppearancePreviewOthers(HWND hDlg, AppearanceDlgData *data)
+{
+    KillTimer(hDlg, APPEARANCE_OTHERS_TIMER);
+    App *app = App::GetInstance();
+    if (!app || !data)
+        return;
+    const bool changes = IsDlgButtonChecked(hDlg, 108) == BST_CHECKED;
+    const bool everything = IsDlgButtonChecked(hDlg, 109) == BST_CHECKED;
+    if (data->showingBefore || (!changes && !everything))
+    {
+        app->PreviewLookOnOthers(data->corralWindow, nullptr, AppearanceApplyFlags());
+        return;
+    }
+    const AppearanceSettings look = AppearanceCurrentLook(data);
+    app->PreviewLookOnOthers(data->corralWindow, &look,
+                             everything ? AppearanceApplyFlags::All() : AppearanceChangedFlags(data));
 }
 
 static std::string AppearanceOwnPresetName(HWND hDlg);
@@ -1008,6 +1053,7 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
     {
         data = (AppearanceDlgData *)lParam;
         SetWindowLongPtrW(hDlg, GWLP_USERDATA, (LONG_PTR)data);
+        data->dialog = hDlg;
 
         // Create brushes
         data->hBrush = CreateSolidBrush(data->color);
@@ -1195,8 +1241,16 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
             else
                 Presets::CopyLook(*data->corralConfig, data->held);
             data->corralWindow->RefreshLook();
+            AppearancePreviewOthers(hDlg, data); // They show their look from before too
         }
         return TRUE;
+    case WM_TIMER:
+        if (wParam == APPEARANCE_OTHERS_TIMER)
+        {
+            AppearancePreviewOthers(hDlg, data);
+            return TRUE;
+        }
+        break;
     case WM_CTLCOLORSTATIC:
     {
         int ctrlId = GetDlgCtrlID((HWND)lParam);
@@ -1427,6 +1481,12 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
                 data->presetsChanged = true;
                 AppearanceFillPresets(hDlg, "");
             }
+            return TRUE;
+        }
+
+        if ((id == IDC_APPEARANCE_THIS_ONLY || id == 108 || id == 109) && HIWORD(wParam) == BN_CLICKED)
+        {
+            AppearancePreviewOthers(hDlg, data);
             return TRUE;
         }
 
@@ -1846,6 +1906,11 @@ void CorralWindow::ShowAppearanceDialog()
     blockRaise--;
     PinToBandTop();
 
+    // The other Corrals get their own look back: on OK only for the moment, as
+    // the code below gives them the new one (and keeps the old one for undo)
+    if (App *previewing = App::GetInstance())
+        previewing->EndLookPreview(result != IDOK);
+
     if (result != IDOK)
     {
         // Restore all settings on cancel
@@ -1936,19 +2001,7 @@ void CorralWindow::ShowAppearanceDialog()
             if (dlgData.applyChangesToAll)
             {
                 // Apply only the settings the user actually changed
-                AppearanceApplyFlags changed;
-                changed.Color = dlgData.colorChanged;
-                changed.TitleBarHeight = dlgData.titleBarHeightChanged;
-                changed.HeaderOpacity = dlgData.headerOpacityChanged;
-                changed.BorderOpacity = dlgData.borderOpacityChanged;
-                changed.Font = dlgData.fontChanged;
-                changed.FontColor = dlgData.fontColorChanged;
-                changed.FontOpacity = dlgData.fontOpacityChanged;
-                changed.IconOpacity = dlgData.iconOpacityChanged;
-                changed.IconLabelOpacity = dlgData.labelOpacityChanged;
-                changed.Tint = dlgData.tintChanged;
-                changed.Spacing = dlgData.iconSpacingXChanged || dlgData.iconSpacingYChanged;
-                app->ApplyAppearanceToAllCorrals(look, changed);
+                app->ApplyAppearanceToAllCorrals(look, AppearanceChangedFlags(&dlgData));
             }
             else if (dlgData.applyEverythingToAll)
             {
