@@ -48,7 +48,7 @@ Wallpaper above: **Matrix Rain Customizeable**, courtesy of Lively.
 
 ### Dialogs and menus, light or dark
 
-<img src="docs/assets/screenshots/settings.png" alt="Settings window in light mode" width="270"> <img src="docs/assets/screenshots/appearance-icons-dark.png" alt="Appearance dialog in dark mode" width="255"> <img src="docs/assets/screenshots/menu-corral-dark.png" alt="Corral menu in dark mode" width="172">
+<img src="docs/assets/screenshots/settings.png" alt="Settings window in light mode" width="270"> <img src="docs/assets/screenshots/appearance-icons-dark.png" alt="Appearance dialog in dark mode" width="255"> <img src="docs/assets/screenshots/menu-corral-dark.png" alt="Corral tab menu in dark mode" width="172">
 
 - Dialogs and menus follow the light or dark mode of Windows, or the one you choose.
 - Six ready-made looks, and a tab can follow the accent colour of Windows.

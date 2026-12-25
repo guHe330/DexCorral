@@ -130,7 +130,7 @@ DexCorral remembers **one arrangement for each set of connected monitors** and t
 ### Customizing
 A Corral has two menus. Right-click a **tab** (the title bar) for the tab and the Corral itself, or the **free space** below it for what it shows. A rolled-up Corral is all title bar, so its settings stay in reach. With the keyboard, the **Menu** key or **Shift+F10** opens the tab menu when no icon is selected.
 
-<img src="assets/screenshots/menu-corral.png" alt="The Corral menu in light mode" width="230"> <img src="assets/screenshots/menu-corral-dark.png" alt="The Corral menu in dark mode" width="230">
+<img src="assets/screenshots/menu-corral.png" alt="The tab menu, from a right-click on the title bar, in light mode" width="172"> <img src="assets/screenshots/menu-corral-body.png" alt="The menu for the free space of a Corral in light mode" width="125"> <img src="assets/screenshots/menu-corral-dark.png" alt="The tab menu in dark mode" width="172"> <img src="assets/screenshots/menu-corral-body-dark.png" alt="The free-space menu in dark mode" width="125">
 
 The tab and the Corral (right-click the title bar; a click on another tab first brings that tab forward):
 
