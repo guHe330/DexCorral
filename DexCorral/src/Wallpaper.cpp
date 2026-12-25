@@ -180,11 +180,15 @@ Picture Load(const RECT &onScreen, int maxSide)
                         GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN),
                         GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
 
-    // A slide show or Windows Spotlight may name no file: the transcoded copy is the picture shown
+    // A slide show or Windows Spotlight may name no file: the transcoded copy is
+    // the picture shown. Only while Windows shows a picture at all: with a plain
+    // colour the copy of an earlier picture stays behind.
     if (!FileExists(path) || !Decode(path, maxSide, picture))
     {
+        wchar_t shown[MAX_PATH] = {};
+        SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, shown, 0);
         const std::wstring transcoded = TranscodedWallpaper();
-        if (FileExists(transcoded))
+        if (shown[0] && !(FileExists(shown) && Decode(shown, maxSide, picture)) && FileExists(transcoded))
             Decode(transcoded, maxSide, picture);
     }
     if (SUCCEEDED(init))

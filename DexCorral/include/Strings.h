@@ -82,6 +82,7 @@ enum class Str
     Preset_Graphite,
     Preset_Compact,
     Preset_DemoTitle,            // title of the demo Corral
+    Preset_Load,                 // first entry of the preset list in the Appearance dialog
     Btn_SavePreset,              // "Save as..."
     Btn_DeletePreset,            // "Delete"
     Title_SavePreset,            // title of the name prompt
@@ -185,6 +186,9 @@ enum class Str
     Lbl_WallpaperPlain,          // In its place when the desktop shows no picture
     Lbl_Suggestions,             // Before the suggested colours (about 60 dialog units)
     Swatch_BehindCorral,         // Screen reader name of the first suggestion; {0} = HEX colour
+    Btn_Gallery,                 // Appearance dialog: opens the preset gallery
+    Title_PresetGallery,
+    Lbl_GalleryHint,
     Menu_ExpandOnHover,          // "Expand on Hover" (rolled-up corrals)
     Menu_CloseTab,               // "Close Tab"
     Menu_DeleteCorral,           // "Delete Corral"

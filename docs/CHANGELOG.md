@@ -16,7 +16,7 @@ All notable changes to DexCorral will be documented in this file. Format follows
 
 ### Added
 - **Style Brush** in the title-bar menu carries the look of one Corral onto others: the Corral under the brush shows the look, a click gives it, and **Esc**, a right-click or a click on the source ends it. **Undo Look Change** takes back all of them at once. ([#253](https://github.com/guHe330/DexCorral/issues/253))
-- The presets in the Appearance window are tiles: each shows a small Corral in that look, with its header text and icons, over the part of the wallpaper behind the Corral, so a glass look shows what it lets through. Click a tile to load it, **Del** removes an own preset. ([#253](https://github.com/guHe330/DexCorral/issues/253))
+- **Gallery...** in the Appearance window shows every preset as a large picture: a Corral in that look over the wallpaper behind it, or over the desktop colour, so a glass look shows what it lets through. A click shows the look on the Corral, **OK** keeps it. ([#253](https://github.com/guHe330/DexCorral/issues/253))
 - **Eyedropper...** next to each colour in the Appearance window picks a colour from the wallpaper as it shows behind the Corral, with suggestions: the mean colour right behind the Corral and the picture's main colours. ([#253](https://github.com/guHe330/DexCorral/issues/253))
 
 ### Fixed

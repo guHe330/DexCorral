@@ -30,6 +30,8 @@
 #include "Config.h"
 #include "Wallpaper.h"
 #include <functional>
+#include <string>
+#include <vector>
 #include <windows.h>
 
 namespace AppearanceTools
@@ -38,7 +40,21 @@ namespace AppearanceTools
 /// lies behind `corralOnScreen` (a neutral backdrop without a picture). An
 /// opaque 32-bit bitmap for an image list; the caller deletes it.
 HBITMAP RenderLookTile(const AppearanceSettings &look, int w, int h, const Wallpaper::Picture *wallpaper,
-                       const RECT &corralOnScreen);
+                       const RECT &corralOnScreen, const wchar_t *title = L"Aa");
+
+/// One look in the preset gallery
+struct GalleryEntry
+{
+    std::wstring name;
+    AppearanceSettings look;
+};
+
+/// The preset gallery: a big window with a large picture of each look over the
+/// wallpaper behind `corralOnScreen`, the Corral's header showing `title`.
+/// `preview` gets the number of each look clicked while it is open. Returns the
+/// look chosen with OK or a double-click, or -1 for Cancel.
+int ShowPresetGallery(HWND owner, const std::vector<GalleryEntry> &entries, int selected, const RECT &corralOnScreen,
+                      const std::wstring &title, const std::function<void(int)> &preview);
 
 /// The eyedropper: shows the wallpaper behind `corralOnScreen` and lets the
 /// user pick a colour from it, or one of the colours it suggests. `preview` gets

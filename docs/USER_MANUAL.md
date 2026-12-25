@@ -169,11 +169,12 @@ What the tab shows (right-click free space):
 - **Header**: height and opacity of the title bar, and the font, colour and opacity of its text (the font settings are per tab).
 - **Icons**: opacity of the icons and of their labels, tint colour and tint strength, and the spacing across and down (50–200%).
 
-The tiles above the pages are **presets**, complete looks under a name. Each tile shows a small Corral in that look, its colour, opacity, header text and icons, over the part of your wallpaper that lies behind this Corral, so a glass look shows what it lets through:
+The row above the pages works with **presets**, complete looks under a name:
 
-- The tiles hold the looks DexCorral ships and, after them, your own; the row scrolls sideways. Clicking one, or moving to it with the arrow keys, loads it into the dialog and shows it on the Corral; clicking it again loads it again after you changed something. **OK** then gives it to every tab of this Corral; **Cancel** brings back what was there.
+- The list holds the looks DexCorral ships and, after them, your own. Choosing one loads it into the dialog and shows it on the Corral. **OK** then gives it to every tab of this Corral; **Cancel** brings back what was there.
+- **Gallery...** opens a large window with a picture of every preset: a Corral in that look, with this tab's name in its header and a few icons, over your wallpaper as it lies behind this Corral, or over the desktop colour when Windows shows no picture. So a glass look shows what it lets through. Click a picture to see the look on the Corral itself; **OK** or a double-click keeps it in the Appearance dialog, **Cancel** brings back what was there before.
 - **Save as...** stores what the dialog shows right now as a preset of your own. A name that already exists replaces that preset, after asking. You can keep up to 50.
-- **Delete** (or the **Del** key on a tile) removes the own preset that is selected. The shipped looks cannot be deleted.
+- **Delete** removes the own preset that is selected. The shipped looks cannot be deleted.
 
 Saving and deleting a preset take effect at once and are not undone by **Cancel**.
 
@@ -195,6 +196,7 @@ A few aids while you work:
 - Double-click a slider to set it back to the value a new Corral gets.
 - Right-click a colour field to copy the colour as a HEX value such as `#1E90FF`.
 - **Eyedropper...** next to each colour picks it from your wallpaper (see below).
+- The preset list shows a small sample of each look, in its colour and opacity with its header text colour.
 
 **Reset to Defaults** sets every control back to the look a new Corral would get. It previews live like any other change; OK then gives it to every tab of this Corral, and Cancel undoes it.
 

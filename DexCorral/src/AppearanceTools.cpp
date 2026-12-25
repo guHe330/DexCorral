@@ -36,7 +36,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
+#include <uxtheme.h>
 
 using WallpaperMath::Blue;
 using WallpaperMath::Green;
@@ -76,7 +78,7 @@ std::wstring HexOf(uint32_t rgb)
 } // namespace
 
 HBITMAP RenderLookTile(const AppearanceSettings &look, int w, int h, const Wallpaper::Picture *wallpaper,
-                       const RECT &corralOnScreen)
+                       const RECT &corralOnScreen, const wchar_t *title)
 {
     if (w <= 8 || h <= 8)
         return nullptr;
@@ -105,7 +107,10 @@ HBITMAP RenderLookTile(const AppearanceSettings &look, int w, int h, const Wallp
                 c = Wallpaper::ColorAt(*wallpaper, corralOnScreen.left - cw * margin + (x + 0.5) * cw * (1 + 2 * margin) / w,
                                        corralOnScreen.top - ch * margin + (y + 0.5) * ch * (1 + 2 * margin) / h);
             else
-                c = Mix(Rgb(0x5B, 0x7F, 0xA6), Rgb(0x2E, 0x4A, 0x6B), y * 255 / (h - 1)); // A plain sky
+            {
+                const COLORREF desktop = GetSysColor(COLOR_DESKTOP); // The plain colour Windows shows
+                c = Rgb(GetRValue(desktop), GetGValue(desktop), GetBValue(desktop));
+            }
             px[y * w + x] = c;
         }
 
@@ -138,12 +143,15 @@ HBITMAP RenderLookTile(const AppearanceSettings &look, int w, int h, const Wallp
         if (x0 + s > R - 2)
             break;
         const uint32_t tinted = Mix(icon, tint, look.IconTintStrength * 2 / 3);
+        const double round = std::max(1.0, s / 5.0); // Rounded corners, as icons have them
         for (int y = iconTop; y < iconTop + s && y < B - 1; y++)
             for (int x = x0; x < x0 + s; x++)
             {
-                const bool corner = (y == iconTop || y == iconTop + s - 1) && (x == x0 || x == x0 + s - 1);
-                if (!corner)
-                    px[y * w + x] = Mix(px[y * w + x], tinted, look.IconOpacity);
+                const double dx = std::max({0.0, x0 + round - (x + 0.5), (x + 0.5) - (x0 + s - round)});
+                const double dy = std::max({0.0, iconTop + round - (y + 0.5), (y + 0.5) - (iconTop + s - round)});
+                const double coverage = std::clamp(round + 0.5 - std::sqrt(dx * dx + dy * dy), 0.0, 1.0);
+                if (coverage > 0)
+                    px[y * w + x] = Mix(px[y * w + x], tinted, (int)(look.IconOpacity * coverage));
             }
         const int labelTop = iconTop + s + std::max(1, s / 6);
         for (int y = labelTop; y < labelTop + labelH && y < B - 1; y++)
@@ -182,7 +190,8 @@ HBITMAP RenderLookTile(const AppearanceSettings &look, int w, int h, const Wallp
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, ToColorRef(Mix(headerAt, fontColor, ChromeAlpha::ClampTextOpacity(look.HeaderFontOpacity))));
         RECT text = {L + std::max(2, headerH / 3), T, R - 2, T + headerH};
-        DrawTextW(dc, L"Aa", -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        DrawTextW(dc, title && *title ? title : L"Aa", -1, &text,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         SelectObject(dc, oldFont);
         DeleteObject(font);
         SelectObject(dc, oldBitmap);
@@ -631,6 +640,206 @@ bool PickWallpaperColor(HWND owner, const RECT &corralOnScreen, COLORREF &color,
     if (preview)
         preview(d.original); // Back to the colour from before
     return false;
+}
+
+// ============================================================================
+// The preset gallery
+// ============================================================================
+
+namespace
+{
+constexpr WORD IDC_GALLERY_FRAME = 301; // Where the list goes; a list view is no predefined class
+constexpr WORD IDC_GALLERY_LIST = 302;
+constexpr WORD IDC_GALLERY_HINT = 303;
+constexpr short GALLERY_W = 440;
+constexpr short GALLERY_LIST_H = 262;
+constexpr short GALLERY_FOOTER_TOP = 10 + GALLERY_LIST_H + 20;
+constexpr int GALLERY_COLUMNS = 3;
+
+struct GalleryData
+{
+    const std::vector<GalleryEntry> *entries = nullptr;
+    int selected = -1;
+    RECT corral = {};
+    std::wstring title;
+    std::function<void(int)> preview;
+    Wallpaper::Picture wallpaper;
+    HIMAGELIST images = nullptr;
+    bool filling = false;
+};
+
+void FillGallery(HWND list, GalleryData &d, SIZE tile)
+{
+    d.filling = true;
+    ImageList_SetImageCount(d.images, (UINT)d.entries->size());
+    const Wallpaper::Picture *wallpaper = &d.wallpaper;
+    for (int i = 0; i < (int)d.entries->size(); i++)
+    {
+        const GalleryEntry &entry = (*d.entries)[i];
+        if (HBITMAP picture =
+                RenderLookTile(entry.look, tile.cx, tile.cy, wallpaper, d.corral, d.title.c_str()))
+        {
+            ImageList_Replace(d.images, i, picture, nullptr);
+            DeleteObject(picture);
+        }
+        LVITEMW item = {};
+        item.mask = LVIF_TEXT | LVIF_IMAGE;
+        item.iItem = i;
+        item.iImage = i;
+        item.pszText = const_cast<wchar_t *>(entry.name.c_str());
+        ListView_InsertItem(list, &item);
+    }
+    if (d.selected >= 0 && d.selected < (int)d.entries->size())
+    {
+        ListView_SetItemState(list, d.selected, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(list, d.selected, FALSE);
+    }
+    d.filling = false;
+}
+
+INT_PTR CALLBACK GalleryDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    GalleryData *d = (GalleryData *)GetWindowLongPtrW(hDlg, GWLP_USERDATA);
+    switch (msg)
+    {
+    case WM_INITDIALOG:
+    {
+        d = (GalleryData *)lParam;
+        SetWindowLongPtrW(hDlg, GWLP_USERDATA, (LONG_PTR)d);
+        DialogSkin::Attach(hDlg, GALLERY_FOOTER_TOP);
+        DialogSkin::BringToFrontWhenShown(hDlg);
+        DialogSkin::MakeHint(hDlg, IDC_GALLERY_HINT);
+
+        // The list takes the frame's place
+        HWND frame = GetDlgItem(hDlg, IDC_GALLERY_FRAME);
+        RECT r;
+        GetWindowRect(frame, &r);
+        MapWindowPoints(nullptr, hDlg, (POINT *)&r, 2);
+        DestroyWindow(frame);
+        HWND list = CreateWindowExW(0, WC_LISTVIEWW, Tr(Str::Title_PresetGallery),
+                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
+                                        LVS_AUTOARRANGE,
+                                    r.left, r.top, r.right - r.left, r.bottom - r.top, hDlg,
+                                    (HMENU)(INT_PTR)IDC_GALLERY_LIST, GetModuleHandleW(nullptr), nullptr);
+        SendMessageW(list, WM_SETFONT, SendMessageW(hDlg, WM_GETFONT, 0, 0), FALSE);
+        SetWindowPos(list, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // First in tab order
+
+        // Three tiles across, as large as the list allows
+        const int dpi = GetDpiForWindow(hDlg);
+        const int gap = MulDiv(20, dpi, 96);
+        const int usable = (r.right - r.left) - GetSystemMetricsForDpi(SM_CXVSCROLL, dpi) - MulDiv(8, dpi, 96);
+        SIZE tile;
+        tile.cx = std::max(64, usable / GALLERY_COLUMNS - gap);
+        tile.cy = tile.cx * 5 / 8;
+        d->images = ImageList_Create(tile.cx, tile.cy, ILC_COLOR32, (int)d->entries->size(), 4);
+        ListView_SetImageList(list, d->images, LVSIL_NORMAL);
+        ListView_SetExtendedListViewStyle(list, LVS_EX_DOUBLEBUFFER);
+        ListView_SetIconSpacing(list, tile.cx + gap, tile.cy + MulDiv(44, dpi, 96));
+        const DialogSkin::Palette colors = DialogSkin::CurrentPalette();
+        SetWindowTheme(list, DialogSkin::IsDark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+        ListView_SetBkColor(list, colors.field);
+        ListView_SetTextBkColor(list, CLR_NONE);
+        ListView_SetTextColor(list, colors.text);
+        FillGallery(list, *d, tile);
+        SetDlgItemTextW(hDlg, IDC_GALLERY_HINT, Tr(Str::Lbl_GalleryHint));
+
+        // Over the window it came from
+        if (HWND owner = GetWindow(hDlg, GW_OWNER))
+        {
+            RECT o, me;
+            GetWindowRect(owner, &o);
+            GetWindowRect(hDlg, &me);
+            MONITORINFO mi = {sizeof(mi)};
+            GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &mi);
+            const int w = me.right - me.left, h = me.bottom - me.top;
+            const int x = std::clamp((int)(o.left + o.right - w) / 2, (int)mi.rcWork.left, (int)mi.rcWork.right - w);
+            const int y = std::clamp((int)(o.top + o.bottom - h) / 2, (int)mi.rcWork.top, (int)mi.rcWork.bottom - h);
+            SetWindowPos(hDlg, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        SetFocus(list);
+        return FALSE; // The focus is set
+    }
+    case WM_NOTIFY:
+    {
+        const NMHDR *nm = (const NMHDR *)lParam;
+        if (!d || !nm || nm->idFrom != IDC_GALLERY_LIST)
+            break;
+        if (nm->code == LVN_ITEMCHANGED)
+        {
+            const auto *change = (const NMLISTVIEW *)lParam;
+            if (!d->filling && (change->uChanged & LVIF_STATE) && (change->uNewState & LVIS_SELECTED) &&
+                !(change->uOldState & LVIS_SELECTED))
+            {
+                d->selected = change->iItem;
+                if (d->preview)
+                    d->preview(change->iItem); // Shown on the Corral at once
+            }
+        }
+        else if (nm->code == NM_DBLCLK && ((const NMITEMACTIVATE *)lParam)->iItem >= 0)
+            PostMessageW(hDlg, WM_COMMAND, IDOK, 0);
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(wParam) == IDOK || LOWORD(wParam) == IDCANCEL)
+        {
+            EndDialog(hDlg, LOWORD(wParam));
+            return TRUE;
+        }
+        break;
+    case WM_DESTROY:
+        if (d && d->images)
+        {
+            ListView_SetImageList(GetDlgItem(hDlg, IDC_GALLERY_LIST), nullptr, LVSIL_NORMAL);
+            ImageList_Destroy(d->images);
+            d->images = nullptr;
+        }
+        break;
+    }
+    INT_PTR skinned;
+    if (DialogSkin::HandleMessage(hDlg, msg, wParam, lParam, skinned))
+        return skinned;
+    return FALSE;
+}
+} // namespace
+
+int ShowPresetGallery(HWND owner, const std::vector<GalleryEntry> &entries, int selected, const RECT &corralOnScreen,
+                      const std::wstring &title, const std::function<void(int)> &preview)
+{
+    if (entries.empty())
+        return -1;
+    INITCOMMONCONTROLSEX classes = {sizeof(classes), ICC_LISTVIEW_CLASSES};
+    InitCommonControlsEx(&classes);
+
+    GalleryData d;
+    d.entries = &entries;
+    d.selected = selected;
+    d.corral = corralOnScreen;
+    d.title = title;
+    d.preview = preview;
+    d.wallpaper = Wallpaper::Load(corralOnScreen);
+
+    WORD buffer[DIALOG_TEMPLATE_BUFFER_SIZE / sizeof(WORD)] = {};
+    WORD *p = BeginDlgTemplate(buffer, DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE | DS_SETFONT, 0,
+                               GALLERY_W, GALLERY_FOOTER_TOP + 28, Tr(Str::Title_PresetGallery));
+    WORD count = 0;
+    auto add = [&](DWORD style, short x, short y, short cx, short cy, WORD id, WORD cls, const wchar_t *text)
+    {
+        p = AddDlgItem(p, style, x, y, cx, cy, id, 0xFFFF, cls, text);
+        count++;
+    };
+    add(WS_CHILD, 10, 10, GALLERY_W - 20, GALLERY_LIST_H, IDC_GALLERY_FRAME, DLG_CLASS_STATIC, nullptr);
+    add(WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX, 10, 10 + GALLERY_LIST_H + 6, GALLERY_W - 20, 10, IDC_GALLERY_HINT,
+        DLG_CLASS_STATIC, L"");
+    const short buttonY = GALLERY_FOOTER_TOP + 7;
+    add(WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON | WS_GROUP, GALLERY_W - 12 - 54 - 6 - 54, buttonY, 54, 14,
+        IDOK, DLG_CLASS_BUTTON, Tr(Str::Btn_OK));
+    add(WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, GALLERY_W - 12 - 54, buttonY, 54, 14, IDCANCEL,
+        DLG_CLASS_BUTTON, Tr(Str::Btn_Cancel));
+    ((DLGTEMPLATE *)buffer)->cdit = count;
+
+    const INT_PTR result =
+        DialogBoxIndirectParamW(GetModuleHandleW(nullptr), (DLGTEMPLATE *)buffer, owner, GalleryDlgProc, (LPARAM)&d);
+    return result == IDOK ? d.selected : -1;
 }
 
 HCURSOR MakeStyleBrushCursor(uint32_t tipRgb)
