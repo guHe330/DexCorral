@@ -632,8 +632,47 @@ void MakePageTab(HWND hDlg, int id, bool selected)
     InvalidateRect(control, nullptr, FALSE);
 }
 
+static UINT ToFrontMessage()
+{
+    static const UINT message = RegisterWindowMessageW(L"DexCorral.DialogToFront");
+    return message;
+}
+
+void BringToFrontWhenShown(HWND hDlg)
+{
+    // Not yet on screen in WM_INITDIALOG: the message arrives once it is
+    if (const UINT message = ToFrontMessage())
+        PostMessageW(hDlg, message, 0, 0);
+}
+
+void BringToFront(HWND hDlg)
+{
+    // Topmost keeps it in front until it closes. An owned dialog's owner stays
+    // where it is: a Corral keeps its place at the bottom
+    SetWindowPos(hDlg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    // The program in front may refuse the activation; borrowing its input
+    // queue for the moment lets the dialog take it
+    HWND front = GetForegroundWindow();
+    const DWORD frontThread = front ? GetWindowThreadProcessId(front, nullptr) : 0;
+    const DWORD self = GetCurrentThreadId();
+    const bool attached = frontThread && frontThread != self && AttachThreadInput(self, frontThread, TRUE);
+    BringWindowToTop(hDlg);
+    SetForegroundWindow(hDlg);
+    SetActiveWindow(hDlg);
+    if (attached)
+        AttachThreadInput(self, frontThread, FALSE);
+}
+
 bool HandleMessage(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &result)
 {
+    // Before the skin's own: a dialog without the skin (high contrast) comes forward too
+    if (msg != 0 && msg == ToFrontMessage())
+    {
+        BringToFront(hDlg);
+        result = TRUE;
+        return true;
+    }
+
     State *s = StateOf(hDlg);
     if (!s)
         return false;

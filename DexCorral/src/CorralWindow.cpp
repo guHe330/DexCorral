@@ -331,8 +331,9 @@ int CorralWindow::MessageBoxBehind(const wchar_t *body, const wchar_t *title, UI
 {
     // The box is owned by this corral. Windows keeps an owner right behind its
     // active popup, and would lift this corral and the others with it.
+    // The box itself goes in front of every window: this corral stays at the bottom
     blockRaise++;
-    const int answer = MessageBoxW(hwnd, body, title, flags);
+    const int answer = MessageBoxW(hwnd, body, title, flags | MB_TOPMOST | MB_SETFOREGROUND);
     blockRaise--;
     PinToBandTop(); // Whatever moved anyway goes back
     return answer;

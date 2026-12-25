@@ -2035,28 +2035,6 @@ static const int ABOUT_FOOTER_TOP = 100;
 static HWND s_AboutDialog = nullptr;
 static HWND s_SettingsDialog = nullptr;
 
-// Posted by both dialogs to themselves: it arrives once they are on screen
-static const UINT WM_DIALOG_TO_FRONT = WM_APP + 110;
-
-/// Puts a dialog opened from the tray menu in front of every other window and
-/// activates it. Both have no owner to bring them forward, and the program in
-/// front may refuse them the activation: the dialog then borrows its input
-/// queue for the moment, so it may take it. Topmost keeps it in front, even of
-/// other windows that are always on top, until it is closed
-static void BringDialogToFront(HWND hDlg)
-{
-    SetWindowPos(hDlg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    HWND front = GetForegroundWindow();
-    const DWORD frontThread = front ? GetWindowThreadProcessId(front, nullptr) : 0;
-    const DWORD self = GetCurrentThreadId();
-    const bool attached = frontThread && frontThread != self && AttachThreadInput(self, frontThread, TRUE);
-    BringWindowToTop(hDlg);
-    SetForegroundWindow(hDlg);
-    SetActiveWindow(hDlg);
-    if (attached)
-        AttachThreadInput(self, frontThread, FALSE);
-}
-
 static INT_PTR CALLBACK AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
@@ -2068,14 +2046,10 @@ static INT_PTR CALLBACK AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM 
         if (icon)
             SendDlgItemMessageW(hDlg, IDC_ABOUT_ICON, STM_SETICON, (WPARAM)icon, 0);
         DialogSkin::Attach(hDlg, ABOUT_FOOTER_TOP);
-        // Not yet on screen here: brought forward once it is
-        PostMessageW(hDlg, WM_DIALOG_TO_FRONT, 0, 0);
+        DialogSkin::BringToFrontWhenShown(hDlg); // Opened from the tray menu, with no owner to bring it forward
         s_AboutDialog = hDlg;
         return TRUE;
     }
-    case WM_DIALOG_TO_FRONT:
-        BringDialogToFront(hDlg);
-        return TRUE;
     case WM_COMMAND:
         switch (LOWORD(wParam))
         {
@@ -2109,7 +2083,7 @@ void App::ShowAbout()
     if (showing)
     {
         if (s_AboutDialog)
-            BringDialogToFront(s_AboutDialog);
+            DialogSkin::BringToFront(s_AboutDialog);
         return;
     }
     showing = true;
@@ -2409,15 +2383,12 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPAR
         DialogSkin::MakeHint(hDlg, IDC_SET_HOTKEY_HINT);
         DialogSkin::MakeHint(hDlg, IDC_SET_DEBUG_HINT);
 
-        // Not yet on screen here: brought forward once it is (the demo Corral,
-        // owned by it, stays in front with it)
-        PostMessageW(hDlg, WM_DIALOG_TO_FRONT, 0, 0);
+        // Opened from the tray menu, with no owner to bring it forward (the demo
+        // Corral, owned by it, stays in front with it)
+        DialogSkin::BringToFrontWhenShown(hDlg);
         s_SettingsDialog = hDlg;
         return TRUE;
     }
-    case WM_DIALOG_TO_FRONT:
-        BringDialogToFront(hDlg);
-        return TRUE;
     case WM_MOVE:
         // The demo Corral keeps its place beside the dialog
         if (data && data->demo && data->demo->GetHWND())
@@ -2493,7 +2464,7 @@ void App::ShowSettings()
     if (showing)
     {
         if (s_SettingsDialog)
-            BringDialogToFront(s_SettingsDialog);
+            DialogSkin::BringToFront(s_SettingsDialog);
         return;
     }
     showing = true;

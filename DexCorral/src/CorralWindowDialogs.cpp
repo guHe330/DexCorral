@@ -369,6 +369,7 @@ static INT_PTR CALLBACK RenameDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM
         SendMessageW(hEdit, EM_SETSEL, 0, -1);
         SetFocus(hEdit);
         DialogSkin::Attach(hDlg, RENAME_FOOTER_TOP);
+        DialogSkin::BringToFrontWhenShown(hDlg); // Owned by a Corral, which stays at the bottom
 
         HWND hParent = GetParent(hDlg);
         if (hParent)
@@ -1147,6 +1148,7 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
         SetDlgItemTextW(hDlg, 133, label);
 
         DialogSkin::Attach(hDlg, APPEARANCE_FOOTER_TOP);
+        DialogSkin::BringToFrontWhenShown(hDlg); // Owned by this Corral, which stays at the bottom
         AppearanceShowPage(hDlg, 0);
         AppearanceFillPresets(hDlg, "");
         CheckDlgButton(hDlg, IDC_APPEARANCE_THIS_ONLY, BST_CHECKED);
