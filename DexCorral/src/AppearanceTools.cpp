@@ -735,6 +735,13 @@ INT_PTR CALLBACK GalleryDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPara
         ListView_SetImageList(list, d->images, LVSIL_NORMAL);
         ListView_SetExtendedListViewStyle(list, LVS_EX_DOUBLEBUFFER);
         ListView_SetIconSpacing(list, tile.cx + gap, tile.cy + MulDiv(44, dpi, 96));
+        // The grid in the middle, with room above the first row: a work area, as an icon view has no padding
+        RECT client;
+        GetClientRect(list, &client);
+        const int gridW = GALLERY_COLUMNS * (tile.cx + gap);
+        const int left = std::max(0, (int)(client.right - gridW) / 2);
+        RECT work = {left, MulDiv(12, dpi, 96), left + gridW, client.bottom};
+        ListView_SetWorkAreas(list, 1, &work);
         const DialogSkin::Palette colors = DialogSkin::CurrentPalette();
         SetWindowTheme(list, DialogSkin::IsDark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
         ListView_SetBkColor(list, colors.field);
