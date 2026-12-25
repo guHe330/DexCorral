@@ -241,6 +241,23 @@ public:
     bool CanUndoLook() const { return lookUndo.saved; }
     void UndoLookChange();
 
+    /// Style Brush: the look of `source` goes onto each Corral clicked, until
+    /// Esc, a right-click, a click on `source` or another program in front ends
+    /// it. The Corral under the brush shows the look before it is clicked; one
+    /// Undo Look Change takes back all of them.
+    void StartStyleBrush(CorralWindow *source);
+    void EndStyleBrush();
+    bool StyleBrushActive() const { return brushSource != nullptr; }
+    bool IsStyleBrushSource(const CorralWindow *corral) const { return corral && corral == brushSource; }
+    void StyleBrushHover(CorralWindow *over); // The brush is over `over`; nullptr for none
+    void StyleBrushLeft(CorralWindow *corral)
+    {
+        if (brushHover == corral)
+            StyleBrushHover(nullptr);
+    }
+    void StyleBrushClick(CorralWindow *target);
+    HCURSOR StyleBrushCursor() const { return brushCursor; }
+
     void UpdateHookHiddenIcons();           // Push hidden icon list to shared memory
     void PositionHiddenIconsUnderCorrals(); // Reposition hidden icons to match corral scroll state
 
@@ -420,6 +437,13 @@ private:
         std::string defaultColorHex;
     } lookUndo;
     std::vector<std::pair<CorralWindow *, CorralWindowConfig>> lookPreview; // The others' looks before a preview
+    CorralWindow *brushSource = nullptr;  // Style Brush: the Corral whose look it carries
+    AppearanceSettings brushLook;
+    CorralWindow *brushHover = nullptr;   // The Corral that shows the look under the brush
+    CorralWindowConfig brushHoverBefore;  // Its own look, put back when the brush moves on
+    bool brushUndoSaved = false;          // The looks before the first click are kept for undo
+    bool brushEscRegistered = false;
+    HCURSOR brushCursor = nullptr;
     void ClearMoveUndo();
     std::vector<RECT> GetAllCorralRects() const;
 

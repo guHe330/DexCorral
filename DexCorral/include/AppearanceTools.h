@@ -46,4 +46,8 @@ HBITMAP RenderLookTile(const AppearanceSettings &look, int w, int h, const Wallp
 /// True on OK, with `color` the colour picked.
 bool PickWallpaperColor(HWND owner, const RECT &corralOnScreen, COLORREF &color,
                         const std::function<void(COLORREF)> &preview);
+
+/// The Style Brush cursor: a paint brush whose bristles show `tipRgb`
+/// (0xRRGGBB), the hot spot at their tip. The caller destroys it.
+HCURSOR MakeStyleBrushCursor(uint32_t tipRgb);
 } // namespace AppearanceTools

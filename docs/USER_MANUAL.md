@@ -143,6 +143,7 @@ The tab and the Corral (right-click the title bar; a click on another tab first 
 - **New Files by Extension...**: list the extensions of new desktop files this tab receives (normal tabs only, see [New Files by Extension](#new-files-by-extension)).
 - **Filter by Extension...**: on a virtual tab, show only the files with these extensions (see [Show only some file types](#show-only-some-file-types)).
 - **Appearance...**: open the appearance dialog (see below).
+- **Style Brush**: carry this Corral's look onto other Corrals with a click each (see [Style Brush](#style-brush)).
 - **Lock Position**: freeze this Corral so it cannot be moved or resized by mouse (see above).
 - **Exclude from Quick-Hide**: keep this Corral visible while [Quick-Hide](#quick-hide) hides everything else.
 - **Expand on Hover**: whether this Corral, when rolled up, opens under a resting mouse (see [Roll-Up](#roll-up)).
@@ -168,11 +169,11 @@ What the tab shows (right-click free space):
 - **Header**: height and opacity of the title bar, and the font, colour and opacity of its text (the font settings are per tab).
 - **Icons**: opacity of the icons and of their labels, tint colour and tint strength, and the spacing across and down (50–200%).
 
-The row above the pages works with **presets**, complete looks under a name:
+The tiles above the pages are **presets**, complete looks under a name. Each tile shows a small Corral in that look, its colour, opacity, header text and icons, over the part of your wallpaper that lies behind this Corral, so a glass look shows what it lets through:
 
-- The list holds the looks DexCorral ships and, after them, your own. Choosing one loads it into the dialog and shows it on the Corral. **OK** then gives it to every tab of this Corral; **Cancel** brings back what was there.
+- The tiles hold the looks DexCorral ships and, after them, your own; the row scrolls sideways. Clicking one, or moving to it with the arrow keys, loads it into the dialog and shows it on the Corral; clicking it again loads it again after you changed something. **OK** then gives it to every tab of this Corral; **Cancel** brings back what was there.
 - **Save as...** stores what the dialog shows right now as a preset of your own. A name that already exists replaces that preset, after asking. You can keep up to 50.
-- **Delete** removes the own preset that is selected. The shipped looks cannot be deleted.
+- **Delete** (or the **Del** key on a tile) removes the own preset that is selected. The shipped looks cannot be deleted.
 
 Saving and deleting a preset take effect at once and are not undone by **Cancel**.
 
@@ -193,9 +194,26 @@ A few aids while you work:
 - Hold down **Original** to see the look the Corral had when you opened the dialog; let go and your changes are back.
 - Double-click a slider to set it back to the value a new Corral gets.
 - Right-click a colour field to copy the colour as a HEX value such as `#1E90FF`.
-- The preset list shows a small sample of each look, in its colour and opacity with its header text colour.
+- **Eyedropper...** next to each colour picks it from your wallpaper (see below).
 
 **Reset to Defaults** sets every control back to the look a new Corral would get. It previews live like any other change; OK then gives it to every tab of this Corral, and Cancel undoes it.
+
+#### Colour from the wallpaper
+**Eyedropper...**, next to the background colour, the header text colour and the tint, opens your wallpaper as it shows on the monitor of this Corral, laid out as Windows lays it (fill, fit, stretch, tile, centre or span), with the Corral outlined in the accent colour. Windows in front of the desktop do not matter: the picture is read from the wallpaper itself.
+
+- Move the mouse over the picture to see the colour under it; click to pick it, or hold the button and drag. With the keyboard, the arrow keys move the point (Shift for bigger steps), starting from the middle of the Corral.
+- **Suggested** offers colours from the picture: first the mean colour right behind this Corral, then the picture's main colours.
+- The colour you pick shows on the Corral at once. **OK** keeps it in the Appearance dialog, **Cancel** brings back the colour from before.
+
+With a plain colour on the desktop and no picture, the eyedropper offers that colour.
+
+### Style Brush
+**Style Brush** in the title-bar menu takes the look of this Corral, with the tab in front, and puts it on every Corral you click:
+
+- While it is on, this Corral has an outline in the accent colour, and over the other Corrals the pointer is a brush with bristles in this Corral's colour. The Corral under the brush already shows the look; move on and it gets its own back.
+- Click a Corral to give it the look, with all its tabs. Click as many as you like.
+- **Esc**, a right-click, a click on this Corral, choosing **Style Brush** again or switching to another program ends it.
+- **Undo Look Change** takes back every Corral the brush painted, in one step.
 
 #### Header opacity and tabs
 Header opacity fades the title bar and tab strip independently of the Corral fill.

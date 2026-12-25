@@ -1157,7 +1157,7 @@ static std::string AppearanceOwnPresetName(HWND hDlg)
 // Layout of the Appearance dialog, in dialog units
 static const short APPEARANCE_DLG_W = 246;
 static const short APPEARANCE_PRESET_TOP = 10;                         // The preset tiles
-static const short APPEARANCE_TILES_H = 58;                            // Their height, with the scroll bar
+static const short APPEARANCE_TILES_H = 50;                            // Their height, with the scroll bar
 static const short APPEARANCE_PRESET_BUTTONS_TOP = APPEARANCE_PRESET_TOP + APPEARANCE_TILES_H + 3; // Save, Delete
 static const short APPEARANCE_STRIP_TOP = APPEARANCE_PRESET_BUTTONS_TOP + 22; // The page strip
 static const short APPEARANCE_PAGE_TOP = APPEARANCE_STRIP_TOP + 26;    // First row of a page

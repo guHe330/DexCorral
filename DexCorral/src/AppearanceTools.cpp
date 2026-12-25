@@ -632,4 +632,79 @@ bool PickWallpaperColor(HWND owner, const RECT &corralOnScreen, COLORREF &color,
         preview(d.original); // Back to the colour from before
     return false;
 }
+
+HCURSOR MakeStyleBrushCursor(uint32_t tipRgb)
+{
+    const int size = GetSystemMetrics(SM_CXCURSOR) > 0 ? GetSystemMetrics(SM_CXCURSOR) : 32;
+    const double k = size / 32.0;
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = size;
+    bi.bmiHeader.biHeight = -size;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void *bits = nullptr;
+    HBITMAP color = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!color || !bits)
+    {
+        if (color)
+            DeleteObject(color);
+        return nullptr;
+    }
+    // Drawn as rounded strokes on a 32 x 32 grid: handle, metal band, bristles,
+    // each with a dark edge, smoothed by how far a pixel lies from the stroke
+    struct Stroke
+    {
+        double x0, y0, x1, y1, r;
+        uint32_t rgb;
+    };
+    const Stroke strokes[] = {
+        {27, 4, 16, 15, 2.2, Rgb(0x8A, 0x5A, 0x32)}, // Wooden handle
+        {16, 15, 12.5, 18.5, 2.9, Rgb(0xC8, 0xC8, 0xC8)}, // Metal band
+        {12, 19, 5, 26, 3.4, tipRgb & 0xFFFFFF},         // Bristles in the look's colour
+    };
+    auto distance = [](double px, double py, const Stroke &s)
+    {
+        const double dx = s.x1 - s.x0, dy = s.y1 - s.y0;
+        const double t = std::clamp(((px - s.x0) * dx + (py - s.y0) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+        const double ex = px - (s.x0 + t * dx), ey = py - (s.y0 + t * dy);
+        return std::sqrt(ex * ex + ey * ey);
+    };
+    uint32_t *px = (uint32_t *)bits;
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            const double gx = (x + 0.5) / k, gy = (y + 0.5) / k;
+            double a = 0, r = 0, g = 0, b = 0; // Straight alpha, laid stroke over stroke
+            auto over = [&](uint32_t rgb, double coverage)
+            {
+                if (coverage <= 0)
+                    return;
+                const double outA = coverage + a * (1 - coverage);
+                r = (Red(rgb) * coverage + r * a * (1 - coverage)) / outA;
+                g = (Green(rgb) * coverage + g * a * (1 - coverage)) / outA;
+                b = (Blue(rgb) * coverage + b * a * (1 - coverage)) / outA;
+                a = outA;
+            };
+            for (const Stroke &s : strokes)
+                over(Rgb(0x10, 0x10, 0x10), std::clamp(s.r + 1.0 + 0.5 - distance(gx, gy, s), 0.0, 1.0)); // Edge
+            for (const Stroke &s : strokes)
+                over(s.rgb, std::clamp(s.r + 0.5 - distance(gx, gy, s), 0.0, 1.0));
+            px[y * size + x] = ((uint32_t)std::lround(a * 255) << 24) | Rgb((int)std::lround(r), (int)std::lround(g),
+                                                                            (int)std::lround(b));
+        }
+    std::vector<BYTE> zeros((size_t)((size + 15) / 16 * 2) * size, 0);
+    HBITMAP mask = CreateBitmap(size, size, 1, 1, zeros.data());
+    ICONINFO info = {};
+    info.fIcon = FALSE;
+    info.xHotspot = (DWORD)std::lround(3 * k);
+    info.yHotspot = (DWORD)std::lround(28 * k);
+    info.hbmMask = mask;
+    info.hbmColor = color;
+    HCURSOR cursor = (HCURSOR)CreateIconIndirect(&info);
+    DeleteObject(mask);
+    DeleteObject(color);
+    return cursor;
+}
 } // namespace AppearanceTools

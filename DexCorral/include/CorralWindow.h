@@ -172,6 +172,8 @@ public:
     void ApplyLook(const AppearanceSettings &look);
     /// Redraws after the look in the config was changed directly
     void RefreshLook();
+    /// The Style Brush carries this Corral's look: an outline in the accent colour says so
+    void SetStyleBrushMark(bool on);
 
     /**
      * Re-pins the corral band below all ordinary windows, with this corral on
@@ -415,6 +417,7 @@ private:
     void ApplySnap(int &newLeft, int &newTop, int width, int height);
     void UpdateSnapGuides(bool clear = false); // Marks the edges this Corral shares with others (Smart Snap)
     unsigned snapGuides = 0;                   // LayoutMath::EDGE_* bits drawn in the accent colour
+    bool styleBrushMark = false;               // All four edges in the accent colour: the Style Brush's source
     void ApplyResizeSnap(int &newLeft, int &newTop, int &newWidth, int &newHeight, int resizeMode);
 
     // Icon reordering

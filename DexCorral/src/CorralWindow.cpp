@@ -389,6 +389,14 @@ void CorralWindow::ApplyLook(const AppearanceSettings &look)
     RefreshLook();
 }
 
+void CorralWindow::SetStyleBrushMark(bool on)
+{
+    if (styleBrushMark == on)
+        return;
+    styleBrushMark = on;
+    UpdateLayeredContent();
+}
+
 void CorralWindow::RefreshLook()
 {
     // What is drawn right now follows the hover fade; start it from the new look
@@ -918,6 +926,43 @@ LRESULT CALLBACK CorralWindow::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, L
     else
     {
         window = (CorralWindow *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    }
+
+    // Style Brush: the mouse puts the look on a Corral instead of acting in it
+    App *brushApp = window && !window->isDemo ? App::GetInstance() : nullptr;
+    if (brushApp && brushApp->StyleBrushActive())
+    {
+        switch (uMsg)
+        {
+        case WM_SETCURSOR:
+            // The Corral the look comes from shows the arrow: a click on it ends the brush
+            SetCursor(brushApp->IsStyleBrushSource(window) || !brushApp->StyleBrushCursor()
+                          ? LoadCursorW(nullptr, IDC_ARROW)
+                          : brushApp->StyleBrushCursor());
+            return TRUE;
+        case WM_MOUSEMOVE:
+            if (!window->mouseInsideWindow)
+            {
+                window->mouseInsideWindow = true;
+                TRACKMOUSEEVENT tme = {sizeof(tme), TME_LEAVE, hwnd, 0};
+                TrackMouseEvent(&tme);
+            }
+            brushApp->StyleBrushHover(window);
+            return 0;
+        case WM_MOUSELEAVE:
+            brushApp->StyleBrushLeft(window);
+            break; // The rest of leaving, below
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+            brushApp->StyleBrushClick(window);
+            return 0;
+        case WM_RBUTTONDOWN:
+            brushApp->EndStyleBrush();
+            return 0;
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+            return 0;
+        }
     }
 
     if (window)
