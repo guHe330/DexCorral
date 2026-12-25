@@ -2046,7 +2046,9 @@ static INT_PTR CALLBACK AboutDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM 
         if (icon)
             SendDlgItemMessageW(hDlg, IDC_ABOUT_ICON, STM_SETICON, (WPARAM)icon, 0);
         DialogSkin::Attach(hDlg, ABOUT_FOOTER_TOP);
-        // Opened from the tray menu, with no owner window to bring it forward
+        // Opened from the tray menu, with no owner window to bring it forward;
+        // it stays in front, so a click elsewhere does not bury it
+        SetWindowPos(hDlg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
         SetForegroundWindow(hDlg);
         s_AboutDialog = hDlg;
         return TRUE;
@@ -2384,7 +2386,10 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPAR
         DialogSkin::MakeHint(hDlg, IDC_SET_HOTKEY_HINT);
         DialogSkin::MakeHint(hDlg, IDC_SET_DEBUG_HINT);
 
-        // Opened from the tray menu, with no owner window to bring it forward
+        // Opened from the tray menu, with no owner window to bring it forward;
+        // it stays in front (the demo Corral, owned by it, with it), so a click
+        // elsewhere does not bury it
+        SetWindowPos(hDlg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
         SetForegroundWindow(hDlg);
         s_SettingsDialog = hDlg;
         return TRUE;
