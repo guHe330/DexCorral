@@ -82,7 +82,6 @@ enum class Str
     Preset_Graphite,
     Preset_Compact,
     Preset_DemoTitle,            // title of the demo Corral
-    Preset_Load,                 // first entry of the preset list in the Appearance dialog
     Btn_SavePreset,              // "Save as..."
     Btn_DeletePreset,            // "Delete"
     Title_SavePreset,            // title of the name prompt
@@ -178,7 +177,14 @@ enum class Str
     Drop_CopyTo,                 // "Copy to %1"
     Drop_LinkTo,                 // "Create shortcut in %1"
     Drop_AssignTo,               // desktop icons only change Corral: "Assign to %1" (%1 = tab)
-    Drop_HiddenByFilter,         // appended: {0} = how many the virtual tab's filter will hide               // "Undo Look Change": a look given to all Corrals               // "Undo Last Move"
+    Drop_HiddenByFilter,         // appended: {0} = how many the virtual tab's filter will hide
+    Menu_StyleBrush,             // "Style Brush": the look of this Corral, clicked onto others
+    Btn_Eyedropper,              // Appearance: pick a colour from the wallpaper (about 52 dialog units)
+    Title_WallpaperColor,        // The eyedropper window
+    Lbl_WallpaperHint,           // Under its picture (two lines of about 140 dialog units)
+    Lbl_WallpaperPlain,          // In its place when the desktop shows no picture
+    Lbl_Suggestions,             // Before the suggested colours (about 60 dialog units)
+    Swatch_BehindCorral,         // Screen reader name of the first suggestion; {0} = HEX colour
     Menu_ExpandOnHover,          // "Expand on Hover" (rolled-up corrals)
     Menu_CloseTab,               // "Close Tab"
     Menu_DeleteCorral,           // "Delete Corral"

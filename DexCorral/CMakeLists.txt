@@ -80,6 +80,8 @@ add_library(DexCorralHook SHARED
     src/Strings.cpp
     src/DialogSkin.cpp
     src/ModernMenu.cpp
+    src/Wallpaper.cpp
+    src/AppearanceTools.cpp
 )
 
 target_include_directories(DexCorralHook PRIVATE
@@ -100,6 +102,7 @@ target_link_libraries(DexCorralHook PRIVATE
     shlwapi
     winhttp
     version
+    windowscodecs
 )
 
 target_compile_definitions(DexCorralHook PRIVATE UNICODE _UNICODE NOMINMAX)
@@ -150,6 +153,7 @@ add_executable(DexCorralTests
     tests/test_pending_action.cpp
     tests/test_extension_list.cpp
     tests/test_desktop_sort.cpp
+    tests/test_wallpaper_math.cpp
     src/LayoutMath.cpp
     src/IconUtils.cpp
     src/FolderWatcher.cpp

@@ -32,6 +32,8 @@
 #include "DialogTemplate.h"
 #include "DialogSkin.h"
 #include "Presets.h"
+#include "AppearanceTools.h"
+#include "Wallpaper.h"
 #include "IconUtils.h"
 #include "ExtensionList.h"
 #include <vector>
@@ -41,8 +43,10 @@
 #include <windowsx.h>
 #include <commdlg.h>
 #include <commctrl.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 
 // ============================================================================
 // Icon rename support (inline edit control)
@@ -622,6 +626,9 @@ struct AppearanceDlgData
     CorralTabConfig *activeTabConfig;  // Active tab — font settings live here
     CorralWindow *corralWindow; // For triggering layout recalculation
     HWND dialog = nullptr;      // The other Corrals' preview is coalesced on a timer of it
+
+    std::unique_ptr<Wallpaper::Picture> wallpaper; // Behind the preset tiles, read once the dialog shows
+    bool fillingPresets = false;                   // The tiles are being filled: a selection is not a choice
 };
 
 // The other Corrals follow the dialog a moment after the last change, not on every slider step
@@ -675,6 +682,95 @@ static void AppearanceSyncAccentControls(HWND hDlg, const AppearanceDlgData *dat
     CheckDlgButton(hDlg, 135, accent ? BST_CHECKED : BST_UNCHECKED);
     EnableWindow(GetDlgItem(hDlg, 106), !accent);
     EnableWindow(GetDlgItem(hDlg, 115), !accent);
+    EnableWindow(GetDlgItem(hDlg, 180), !accent); // Their eyedroppers (IDC_APPEARANCE_PIPETTE)
+    EnableWindow(GetDlgItem(hDlg, 181), !accent);
+}
+
+// The eyedropper next to each colour: background, header text, tint
+static const WORD IDC_APPEARANCE_PIPETTE = 180;
+
+/// Gives the dialog a colour: `which` 0 the background, 1 the header text, 2 the
+/// icon tint. Its swatch, the "changed" flag and the live preview follow.
+static void AppearanceSetColor(HWND hDlg, AppearanceDlgData *data, int which, COLORREF color)
+{
+    char hex[16];
+    if (which == 0)
+    {
+        data->color = color;
+        data->colorChanged = true;
+        if (data->hBrush)
+            DeleteObject(data->hBrush);
+        data->hBrush = CreateSolidBrush(color);
+        InvalidateRect(GetDlgItem(hDlg, 105), nullptr, TRUE);
+        sprintf_s(hex, "#%02X%02X%02X%02X", data->alpha, GetRValue(color), GetGValue(color), GetBValue(color));
+        *data->colorHex = hex;
+    }
+    else if (which == 1)
+    {
+        data->fontColor = color;
+        data->fontColorChanged = true;
+        if (data->fontColorBrush)
+            DeleteObject(data->fontColorBrush);
+        data->fontColorBrush = CreateSolidBrush(color);
+        InvalidateRect(GetDlgItem(hDlg, 114), nullptr, TRUE);
+        sprintf_s(hex, "#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+        if (data->activeTabConfig)
+            data->activeTabConfig->HeaderFontColor = hex;
+    }
+    else
+    {
+        data->tintColor = color;
+        data->tintChanged = true;
+        if (data->tintColorBrush)
+            DeleteObject(data->tintColorBrush);
+        data->tintColorBrush = CreateSolidBrush(color);
+        InvalidateRect(GetDlgItem(hDlg, 118), nullptr, TRUE);
+        sprintf_s(hex, "#%02X%02X%02X", GetRValue(color), GetGValue(color), GetBValue(color));
+        if (data->corralConfig)
+            data->corralConfig->IconTintColor = hex;
+    }
+    AppearanceUpdateLivePreview(data);
+}
+
+static COLORREF AppearanceColorOf(const AppearanceDlgData *data, int which)
+{
+    return which == 0 ? data->color : which == 1 ? data->fontColor : data->tintColor;
+}
+
+static bool &AppearanceColorChanged(AppearanceDlgData *data, int which)
+{
+    return which == 0 ? data->colorChanged : which == 1 ? data->fontColorChanged : data->tintChanged;
+}
+
+/// "Change...": the Windows colour picker
+static void AppearanceChooseColor(HWND hDlg, AppearanceDlgData *data, int which)
+{
+    static COLORREF customColors[3][16] = {}; // Kept while Explorer runs, one set per colour
+    CHOOSECOLORW cc = {};
+    cc.lStructSize = sizeof(cc);
+    cc.hwndOwner = hDlg;
+    cc.lpCustColors = customColors[which];
+    cc.rgbResult = AppearanceColorOf(data, which);
+    cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+    if (ChooseColorW(&cc))
+        AppearanceSetColor(hDlg, data, which, cc.rgbResult);
+}
+
+/// "Eyedropper...": a colour from the wallpaper behind this Corral, shown live while it is picked
+static void AppearancePipette(HWND hDlg, AppearanceDlgData *data, int which)
+{
+    RECT corral = {};
+    if (data->corralWindow)
+        GetWindowRect(data->corralWindow->GetHWND(), &corral);
+    COLORREF color = AppearanceColorOf(data, which);
+    const bool wasChanged = AppearanceColorChanged(data, which);
+    if (!AppearanceTools::PickWallpaperColor(hDlg, corral, color,
+                                             [&](COLORREF c) { AppearanceSetColor(hDlg, data, which, c); }))
+    {
+        // The colour is back as it was, and so is whether it counts as changed
+        AppearanceColorChanged(data, which) = wasChanged;
+        AppearanceUpdateLivePreview(data);
+    }
 }
 
 // The preset row: list, "Save as...", "Delete"
@@ -805,6 +901,7 @@ static void AppearancePreviewOthers(HWND hDlg, AppearanceDlgData *data)
 }
 
 static std::string AppearanceOwnPresetName(HWND hDlg);
+static void AppearanceDrawTiles(HWND hDlg, const AppearanceDlgData *data);
 
 /// Only an own preset can be deleted
 static void AppearanceSyncPresetButtons(HWND hDlg)
@@ -817,30 +914,61 @@ static void AppearanceSyncPresetButtons(HWND hDlg)
     EnableWindow(remove, own);
 }
 
-/// Fills the preset list: the prompt, the shipped looks, then the user's own.
-/// Selects the own preset named `select`, else the prompt.
+/// Fills the preset tiles: the shipped looks, then the user's own. Selects the
+/// own preset named `select`, else none. Each tile's item data is its number
+/// for AppearancePresetLookAt.
 static void AppearanceFillPresets(HWND hDlg, const std::string &select)
 {
+    AppearanceDlgData *data = (AppearanceDlgData *)GetWindowLongPtrW(hDlg, GWLP_USERDATA);
     HWND list = GetDlgItem(hDlg, IDC_APPEARANCE_PRESET);
-    SendMessageW(list, CB_RESETCONTENT, 0, 0);
-    SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)Tr(Str::Preset_Load));
+    if (data)
+        data->fillingPresets = true;
+    ListView_DeleteAllItems(list);
+    std::vector<std::wstring> names;
     for (const auto &preset : Presets::Shipped())
-        SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)Tr(preset.name));
-    int selected = 0;
-    if (App *app = App::GetInstance())
-    {
+        names.push_back(Tr(preset.name));
+    const size_t shipped = names.size();
+    App *app = App::GetInstance();
+    if (app)
         for (const auto &preset : app->OwnPresets())
-        {
-            const LRESULT at = SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)CorralWindow::Utf8ToWide(preset.Name).c_str());
-            if (preset.Name == select && at >= 0)
-                selected = (int)at;
-        }
+            names.push_back(CorralWindow::Utf8ToWide(preset.Name));
+    if (HIMAGELIST images = ListView_GetImageList(list, LVSIL_NORMAL))
+        ImageList_SetImageCount(images, (UINT)names.size());
+    int selected = -1;
+    for (int i = 0; i < (int)names.size(); i++)
+    {
+        LVITEMW item = {};
+        item.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
+        item.iItem = i;
+        item.pszText = names[i].data();
+        item.iImage = i;
+        item.lParam = i + 1;
+        ListView_InsertItem(list, &item);
+        if (app && i >= (int)shipped && app->OwnPresets()[i - shipped].Name == select)
+            selected = i;
     }
-    SendMessageW(list, CB_SETCURSEL, selected, 0);
+    if (selected >= 0)
+    {
+        ListView_SetItemState(list, selected, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(list, selected, FALSE);
+    }
+    if (data)
+        data->fillingPresets = false;
+    AppearanceDrawTiles(hDlg, data);
     AppearanceSyncPresetButtons(hDlg);
 }
 
-/// The look of list entry `sel`; false for the prompt
+/// The preset of the selected tile, numbered for AppearancePresetLookAt; 0 for none
+static int AppearanceSelectedPreset(HWND hDlg)
+{
+    HWND list = GetDlgItem(hDlg, IDC_APPEARANCE_PRESET);
+    LVITEMW item = {};
+    item.mask = LVIF_PARAM;
+    item.iItem = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+    return (item.iItem >= 0 && ListView_GetItem(list, &item)) ? (int)item.lParam : 0;
+}
+
+/// The look of preset `sel`: 1 to the shipped ones, then the own ones; false for anything else
 static bool AppearancePresetLookAt(int sel, AppearanceSettings &look)
 {
     const auto shipped = Presets::Shipped();
@@ -859,59 +987,69 @@ static bool AppearancePresetLookAt(int sel, AppearanceSettings &look)
     return false;
 }
 
-/// The look of the list entry that is selected; false for the prompt
+/// The look of the selected tile; false for none
 static bool AppearancePresetAt(HWND hDlg, AppearanceSettings &look)
 {
-    return AppearancePresetLookAt((int)SendDlgItemMessageW(hDlg, IDC_APPEARANCE_PRESET, CB_GETCURSEL, 0, 0), look);
+    return AppearancePresetLookAt(AppearanceSelectedPreset(hDlg), look);
 }
 
-/// One entry of the preset list: a small sample of the look (fill, opacity,
-/// header text colour) in front of its name
-static void AppearanceDrawPreset(const DRAWITEMSTRUCT *d)
+/// The size of a tile's picture, in pixels
+static SIZE AppearanceTileSize(HWND hDlg)
 {
-    const DialogSkin::Palette c = DialogSkin::CurrentPalette();
-    const bool selected = (d->itemState & ODS_SELECTED) != 0;
-    const COLORREF back = selected ? c.accent : c.field;
-    HBRUSH brush = CreateSolidBrush(back);
-    FillRect(d->hDC, &d->rcItem, brush);
-    DeleteObject(brush);
-    if (d->itemID == (UINT)-1)
-        return;
+    const int dpi = GetDpiForWindow(hDlg);
+    return {MulDiv(64, dpi, 96), MulDiv(40, dpi, 96)};
+}
 
-    const int dpi = GetDpiForWindow(d->hwndItem);
-    auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
-    RECT text = d->rcItem;
-    text.left += px(4);
-    AppearanceSettings look;
-    if (AppearancePresetLookAt((int)d->itemID, look))
-    {
-        const unsigned int argb = ParseHexColor(look.ColorHex, 0x99000000);
-        const COLORREF fill = look.UseAccentColor ? c.accent : RgbOf(argb);
-        const int a = look.UseAccentColor ? 255 : (int)((argb >> 24) & 0xFF);
-        auto mix = [a](int under, int over) { return (under * (255 - a) + over * a) / 255; };
-        const COLORREF shown = RGB(mix(GetRValue(back), GetRValue(fill)), mix(GetGValue(back), GetGValue(fill)),
-                                   mix(GetBValue(back), GetBValue(fill)));
-        RECT sample = {text.left, d->rcItem.top + px(3), text.left + px(30), d->rcItem.bottom - px(3)};
-        DialogSkin::FillRoundRect(d->hDC, sample, px(3), shown, selected ? c.onAccent : c.line, back);
-        SetBkMode(d->hDC, TRANSPARENT);
-        SetTextColor(d->hDC, RgbOf(ParseHexColor(look.HeaderFontColor, 0xFFFFFF)));
-        DrawTextW(d->hDC, L"Aa", -1, &sample, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        text.left = sample.right + px(6);
-    }
-    const int len = (int)SendMessageW(d->hwndItem, CB_GETLBTEXTLEN, d->itemID, 0);
-    if (len <= 0)
+/// Draws the picture of every tile: once the tiles are filled, and again once
+/// the wallpaper behind this Corral is read
+static void AppearanceDrawTiles(HWND hDlg, const AppearanceDlgData *data)
+{
+    HWND list = GetDlgItem(hDlg, IDC_APPEARANCE_PRESET);
+    HIMAGELIST images = ListView_GetImageList(list, LVSIL_NORMAL);
+    if (!images)
         return;
-    std::wstring name(len + 1, L'\0');
-    SendMessageW(d->hwndItem, CB_GETLBTEXT, d->itemID, (LPARAM)name.data());
-    name.resize(len);
-    SetBkMode(d->hDC, TRANSPARENT);
-    SetTextColor(d->hDC, selected ? c.onAccent : c.text);
-    DrawTextW(d->hDC, name.c_str(), -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    const SIZE tile = AppearanceTileSize(hDlg);
+    RECT corral = {0, 0, 200, 150};
+    if (data && data->corralWindow)
+        GetWindowRect(data->corralWindow->GetHWND(), &corral);
+    const Wallpaper::Picture *wallpaper = (data && data->wallpaper) ? data->wallpaper.get() : nullptr;
+    const int count = ListView_GetItemCount(list);
+    for (int i = 0; i < count; i++)
+    {
+        LVITEMW item = {};
+        item.mask = LVIF_PARAM;
+        item.iItem = i;
+        AppearanceSettings look;
+        if (!ListView_GetItem(list, &item) || !AppearancePresetLookAt((int)item.lParam, look))
+            continue;
+        if (HBITMAP picture = AppearanceTools::RenderLookTile(look, tile.cx, tile.cy, wallpaper, corral))
+        {
+            ImageList_Replace(images, i, picture, nullptr);
+            DeleteObject(picture);
+        }
+    }
+    InvalidateRect(list, nullptr, FALSE);
+}
+
+/// Puts the look of tile `item` into the dialog
+static void AppearanceLoadPreset(HWND hDlg, AppearanceDlgData *data, int item)
+{
+    LVITEMW lvi = {};
+    lvi.mask = LVIF_PARAM;
+    lvi.iItem = item;
+    AppearanceSettings look;
+    if (item >= 0 && ListView_GetItem(GetDlgItem(hDlg, IDC_APPEARANCE_PRESET), &lvi) &&
+        AppearancePresetLookAt((int)lvi.lParam, look))
+    {
+        AppearanceLoadLook(hDlg, data, look);
+        data->presetLoaded = true;
+    }
 }
 
 // Double-click on a slider: back to the default; holding "Before"
 static const UINT WM_APPEARANCE_SLIDER_RESET = WM_APP + 41; // wParam: slider id
 static const UINT WM_APPEARANCE_BEFORE = WM_APP + 42;       // wParam: 1 pressed, 0 released
+static const UINT WM_APPEARANCE_WALLPAPER = WM_APP + 43;    // Read the wallpaper for the preset tiles
 static const WORD IDC_APPEARANCE_BEFORE = 136;
 static const WORD IDC_APPEARANCE_THIS_ONLY = 137;
 static const int APPEARANCE_SLIDERS[] = {102, 122, 110, 124, 126, 116, 128, 120, 130, 132};
@@ -1011,16 +1149,17 @@ static void CopyTextToClipboard(HWND owner, const std::wstring &text)
 static std::string AppearanceOwnPresetName(HWND hDlg)
 {
     App *app = App::GetInstance();
-    const int own = (int)SendDlgItemMessageW(hDlg, IDC_APPEARANCE_PRESET, CB_GETCURSEL, 0, 0) - 1 -
-                    (int)Presets::Shipped().size();
+    const int own = AppearanceSelectedPreset(hDlg) - 1 - (int)Presets::Shipped().size();
     return (app && own >= 0 && own < (int)app->OwnPresets().size()) ? app->OwnPresets()[own].Name : std::string();
 }
 
 
 // Layout of the Appearance dialog, in dialog units
 static const short APPEARANCE_DLG_W = 246;
-static const short APPEARANCE_PRESET_TOP = 10;                         // The preset row
-static const short APPEARANCE_STRIP_TOP = APPEARANCE_PRESET_TOP + 24;  // The page strip
+static const short APPEARANCE_PRESET_TOP = 10;                         // The preset tiles
+static const short APPEARANCE_TILES_H = 58;                            // Their height, with the scroll bar
+static const short APPEARANCE_PRESET_BUTTONS_TOP = APPEARANCE_PRESET_TOP + APPEARANCE_TILES_H + 3; // Save, Delete
+static const short APPEARANCE_STRIP_TOP = APPEARANCE_PRESET_BUTTONS_TOP + 22; // The page strip
 static const short APPEARANCE_PAGE_TOP = APPEARANCE_STRIP_TOP + 26;    // First row of a page
 static const short APPEARANCE_FOOTER_TOP = APPEARANCE_PAGE_TOP + 6 * 18 + 2 + 52 + 4; // Pages, then "apply to"
 
@@ -1032,9 +1171,9 @@ static const int APPEARANCE_PAGES = 3;
 static void AppearanceShowPage(HWND hDlg, int page)
 {
     static const std::vector<int> controls[APPEARANCE_PAGES] = {
-        {150, 105, 106, 135, 151, 102, 103, 152, 122, 123},
-        {153, 110, 111, 154, 124, 125, 155, 112, 113, 156, 114, 115, 157, 126, 127},
-        {158, 116, 117, 159, 128, 129, 160, 118, 119, 161, 120, 121, 162, 130, 131, 163, 132, 133},
+        {150, 105, 106, 180, 135, 151, 102, 103, 152, 122, 123},
+        {153, 110, 111, 154, 124, 125, 155, 112, 113, 156, 114, 115, 181, 157, 126, 127},
+        {158, 116, 117, 159, 128, 129, 160, 118, 119, 182, 161, 120, 121, 162, 130, 131, 163, 132, 133},
     };
     for (int i = 0; i < APPEARANCE_PAGES; i++)
     {
@@ -1150,7 +1289,23 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
         DialogSkin::Attach(hDlg, APPEARANCE_FOOTER_TOP);
         DialogSkin::BringToFrontWhenShown(hDlg); // Owned by this Corral, which stays at the bottom
         AppearanceShowPage(hDlg, 0);
+
+        // The preset tiles: a picture of each look over the wallpaper, its name below
+        {
+            HWND list = GetDlgItem(hDlg, IDC_APPEARANCE_PRESET);
+            const SIZE tile = AppearanceTileSize(hDlg);
+            const int dpi = GetDpiForWindow(hDlg);
+            ListView_SetImageList(list, ImageList_Create(tile.cx, tile.cy, ILC_COLOR32, 8, 8), LVSIL_NORMAL);
+            ListView_SetExtendedListViewStyle(list, LVS_EX_DOUBLEBUFFER);
+            ListView_SetIconSpacing(list, tile.cx + MulDiv(18, dpi, 96), tile.cy + MulDiv(30, dpi, 96));
+            const DialogSkin::Palette colors = DialogSkin::CurrentPalette();
+            SetWindowTheme(list, DialogSkin::IsDark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+            ListView_SetBkColor(list, colors.field);
+            ListView_SetTextBkColor(list, CLR_NONE);
+            ListView_SetTextColor(list, colors.text);
+        }
         AppearanceFillPresets(hDlg, "");
+        PostMessageW(hDlg, WM_APPEARANCE_WALLPAPER, 0, 0); // Reading it takes a moment: once the dialog shows
         CheckDlgButton(hDlg, IDC_APPEARANCE_THIS_ONLY, BST_CHECKED);
         for (int sliderId : APPEARANCE_SLIDERS)
             SetWindowSubclass(GetDlgItem(hDlg, sliderId), AppearanceSliderProc, 2, 0);
@@ -1186,28 +1341,36 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
         }
         return TRUE;
     }
-    case WM_MEASUREITEM:
-    {
-        // Sent while the list is created, before WM_INITDIALOG: no data yet
-        auto *m = (MEASUREITEMSTRUCT *)lParam;
-        if (m && m->CtlID == IDC_APPEARANCE_PRESET)
+    case WM_APPEARANCE_WALLPAPER:
+        if (data && data->corralWindow)
         {
-            // The closed list keeps the height of the buttons next to it; the open one has room for the sample
-            m->itemHeight = MulDiv(m->itemID == (UINT)-1 ? 16 : 22, GetDpiForWindow(hDlg), 96);
-            SetWindowLongPtrW(hDlg, DWLP_MSGRESULT, TRUE);
-            return TRUE;
+            RECT corral;
+            GetWindowRect(data->corralWindow->GetHWND(), &corral);
+            data->wallpaper = std::make_unique<Wallpaper::Picture>(Wallpaper::Load(corral, 800));
+            AppearanceDrawTiles(hDlg, data);
         }
-        break;
-    }
-    case WM_DRAWITEM:
+        return TRUE;
+    case WM_NOTIFY:
     {
-        const auto *d = (const DRAWITEMSTRUCT *)lParam;
-        if (d && d->CtlID == IDC_APPEARANCE_PRESET)
+        const NMHDR *nm = (const NMHDR *)lParam;
+        if (!data || !nm || nm->idFrom != IDC_APPEARANCE_PRESET)
+            break;
+        if (nm->code == LVN_ITEMCHANGED)
         {
-            AppearanceDrawPreset(d);
-            return TRUE;
+            const auto *change = (const NMLISTVIEW *)lParam;
+            if ((change->uChanged & LVIF_STATE) && ((change->uNewState ^ change->uOldState) & LVIS_SELECTED))
+            {
+                // From the keyboard; a click loads on NM_CLICK, also a tile that was selected already
+                if ((change->uNewState & LVIS_SELECTED) && !data->fillingPresets && !(GetKeyState(VK_LBUTTON) & 0x8000))
+                    AppearanceLoadPreset(hDlg, data, change->iItem);
+                AppearanceSyncPresetButtons(hDlg);
+            }
         }
-        break; // Buttons: the skin
+        else if (nm->code == NM_CLICK)
+            AppearanceLoadPreset(hDlg, data, ((const NMITEMACTIVATE *)lParam)->iItem);
+        else if (nm->code == LVN_KEYDOWN && ((const NMLVKEYDOWN *)lParam)->wVKey == VK_DELETE)
+            PostMessageW(hDlg, WM_COMMAND, IDC_APPEARANCE_PRESET_DELETE, 0);
+        return TRUE;
     }
     case WM_CONTEXTMENU:
     {
@@ -1268,33 +1431,14 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
     {
         int id = LOWORD(wParam);
 
-        if (id == 106)
-        { // Change Background Color
-            static COLORREF customColors[16] = {};
-            CHOOSECOLORW cc = {};
-            cc.lStructSize = sizeof(CHOOSECOLORW);
-            cc.hwndOwner = hDlg;
-            cc.lpCustColors = customColors;
-            cc.rgbResult = data->color;
-            cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-            if (ChooseColorW(&cc))
-            {
-                data->color = cc.rgbResult;
-                data->colorChanged = true;
-                if (data->hBrush)
-                    DeleteObject(data->hBrush);
-                data->hBrush = CreateSolidBrush(data->color);
-                InvalidateRect(GetDlgItem(hDlg, 105), nullptr, TRUE);
-
-                BYTE r = GetRValue(data->color);
-                BYTE g = GetGValue(data->color);
-                BYTE b = GetBValue(data->color);
-                char hexBuf[16];
-                sprintf_s(hexBuf, "#%02X%02X%02X%02X", data->alpha, r, g, b);
-                *data->colorHex = hexBuf;
-                AppearanceUpdateLivePreview(data);
-            }
+        if (id == 106 || id == 115 || id == 119)
+        { // Change...: background, header text, tint
+            AppearanceChooseColor(hDlg, data, id == 106 ? 0 : id == 115 ? 1 : 2);
+            return TRUE;
+        }
+        if (id >= IDC_APPEARANCE_PIPETTE && id < IDC_APPEARANCE_PIPETTE + 3)
+        {
+            AppearancePipette(hDlg, data, id - IDC_APPEARANCE_PIPETTE);
             return TRUE;
         }
 
@@ -1355,67 +1499,6 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
             return TRUE;
         }
 
-        if (id == 115)
-        { // Change Font Color
-            static COLORREF customFontColors[16] = {};
-            CHOOSECOLORW cc = {};
-            cc.lStructSize = sizeof(CHOOSECOLORW);
-            cc.hwndOwner = hDlg;
-            cc.lpCustColors = customFontColors;
-            cc.rgbResult = data->fontColor;
-            cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-            if (ChooseColorW(&cc))
-            {
-                data->fontColor = cc.rgbResult;
-                data->fontColorChanged = true;
-                if (data->fontColorBrush)
-                    DeleteObject(data->fontColorBrush);
-                data->fontColorBrush = CreateSolidBrush(data->fontColor);
-                InvalidateRect(GetDlgItem(hDlg, 114), nullptr, TRUE);
-
-                // Live preview
-                if (data->activeTabConfig)
-                {
-                    char hexBuf[16];
-                    sprintf_s(hexBuf, "#%02X%02X%02X", GetRValue(data->fontColor), GetGValue(data->fontColor), GetBValue(data->fontColor));
-                    data->activeTabConfig->HeaderFontColor = hexBuf;
-                    AppearanceUpdateLivePreview(data);
-                }
-            }
-            return TRUE;
-        }
-
-        if (id == 119)
-        { // Change Tint Color
-            static COLORREF customTintColors[16] = {};
-            CHOOSECOLORW cc = {};
-            cc.lStructSize = sizeof(CHOOSECOLORW);
-            cc.hwndOwner = hDlg;
-            cc.lpCustColors = customTintColors;
-            cc.rgbResult = data->tintColor;
-            cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-
-            if (ChooseColorW(&cc))
-            {
-                data->tintColor = cc.rgbResult;
-                data->tintChanged = true;
-                if (data->tintColorBrush)
-                    DeleteObject(data->tintColorBrush);
-                data->tintColorBrush = CreateSolidBrush(data->tintColor);
-                InvalidateRect(GetDlgItem(hDlg, 118), nullptr, TRUE);
-
-                if (data->corralConfig)
-                {
-                    char hexBuf[16];
-                    sprintf_s(hexBuf, "#%02X%02X%02X", GetRValue(data->tintColor), GetGValue(data->tintColor), GetBValue(data->tintColor));
-                    data->corralConfig->IconTintColor = hexBuf;
-                    AppearanceUpdateLivePreview(data);
-                }
-            }
-            return TRUE;
-        }
-
         if (id == IDC_APPEARANCE_RESET)
         { // Reset to Defaults: every control goes to the style a new corral would get
             if (App *app = App::GetInstance())
@@ -1423,18 +1506,6 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
                 AppearanceLoadLook(hDlg, data, app->GetDefaultAppearance());
                 data->presetLoaded = true; // A new Corral's tabs share one look, so OK gives it to every tab
             }
-            return TRUE;
-        }
-
-        if (id == IDC_APPEARANCE_PRESET && HIWORD(wParam) == CBN_SELCHANGE)
-        {
-            AppearanceSettings look;
-            if (AppearancePresetAt(hDlg, look))
-            {
-                AppearanceLoadLook(hDlg, data, look);
-                data->presetLoaded = true;
-            }
-            AppearanceSyncPresetButtons(hDlg);
             return TRUE;
         }
 
@@ -1691,8 +1762,8 @@ static INT_PTR CALLBACK AppearanceDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LP
     return FALSE;
 }
 
-// Helper to add a trackbar (custom class name)
-static WORD *AddTrackbar(WORD *p, DWORD style, short x, short y, short cx, short cy, WORD id)
+// Adds a control of a class given by name, such as a list view
+static WORD *AddClassItem(WORD *p, DWORD style, short x, short y, short cx, short cy, WORD id, const wchar_t *cls)
 {
     if ((ULONG_PTR)p % 4)
         p++;
@@ -1705,7 +1776,6 @@ static WORD *AddTrackbar(WORD *p, DWORD style, short x, short y, short cx, short
     item->cy = cy;
     item->id = id;
     p += sizeof(DLGITEMTEMPLATE) / sizeof(WORD);
-    const wchar_t *cls = L"msctls_trackbar32";
     size_t len = wcslen(cls) + 1;
     memcpy(p, cls, len * sizeof(wchar_t));
     p += len;
@@ -1714,8 +1784,16 @@ static WORD *AddTrackbar(WORD *p, DWORD style, short x, short y, short cx, short
     return p;
 }
 
+static WORD *AddTrackbar(WORD *p, DWORD style, short x, short y, short cx, short cy, WORD id)
+{
+    return AddClassItem(p, style, x, y, cx, cy, id, TRACKBAR_CLASSW);
+}
+
 void CorralWindow::ShowAppearanceDialog()
 {
+    INITCOMMONCONTROLSEX classes = {sizeof(classes), ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES};
+    InitCommonControlsEx(&classes); // The preset tiles are a list view
+
     // Build dynamic title
     std::wstring wTitle = Utf8ToWide(GetActiveTab().Title);
     std::wstring dlgTitleStr = TrFmt(Str::Title_Appearance, wTitle);
@@ -1761,13 +1839,14 @@ void CorralWindow::ShowAppearanceDialog()
         text(VALUE_X, rowY(row), VALUE_W, valueId, L"", WS_CHILD | WS_VISIBLE | SS_RIGHT);
     };
 
-    // Preset row
-    p = AddDlgItem(p, WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP,
-                   10, APPEARANCE_PRESET_TOP, 118,
-                   160, IDC_APPEARANCE_PRESET, 0xFFFF, DLG_CLASS_COMBOBOX, nullptr);
+    // Preset tiles, one row that scrolls sideways, and what to do with them
+    p = AddClassItem(p, WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_ALIGNLEFT |
+                            LVS_AUTOARRANGE,
+                     10, APPEARANCE_PRESET_TOP, APPEARANCE_DLG_W - 20, APPEARANCE_TILES_H, IDC_APPEARANCE_PRESET,
+                     WC_LISTVIEWW);
     itemCount++;
-    button(132, (short)(APPEARANCE_PRESET_TOP - 1), 56, IDC_APPEARANCE_PRESET_SAVE, Tr(Str::Btn_SavePreset), buttonStyle);
-    button(192, (short)(APPEARANCE_PRESET_TOP - 1), 44, IDC_APPEARANCE_PRESET_DELETE, Tr(Str::Btn_DeletePreset), buttonStyle);
+    button(132, APPEARANCE_PRESET_BUTTONS_TOP, 56, IDC_APPEARANCE_PRESET_SAVE, Tr(Str::Btn_SavePreset), buttonStyle);
+    button(192, APPEARANCE_PRESET_BUTTONS_TOP, 44, IDC_APPEARANCE_PRESET_DELETE, Tr(Str::Btn_DeletePreset), buttonStyle);
 
     // Page strip
     button(10, APPEARANCE_STRIP_TOP, 58, IDC_APPEARANCE_PAGE, Tr(Str::Lbl_Background), buttonStyle | WS_GROUP);
@@ -1780,6 +1859,7 @@ void CorralWindow::ShowAppearanceDialog()
     text(LABEL_X, rowY(0), LABEL_W, 150, Tr(Str::Lbl_Color), labelStyle);
     swatch(0, 105);
     button(FIELD_X + 32, (short)(rowY(0) - 2), 58, 106, Tr(Str::Btn_Change), buttonStyle);
+    button(FIELD_X + 94, (short)(rowY(0) - 2), 52, IDC_APPEARANCE_PIPETTE, Tr(Str::Btn_Eyedropper), buttonStyle);
     button(FIELD_X, (short)(rowY(1) - 2), 146, 135, Tr(Str::Chk_AccentColor), checkStyle);
     slider(2, 151, Tr(Str::Grp_Opacity), 102, 103);
     slider(3, 152, Tr(Str::Lbl_Border), 122, 123);
@@ -1793,6 +1873,7 @@ void CorralWindow::ShowAppearanceDialog()
     text(LABEL_X, rowY(3), LABEL_W, 156, Tr(Str::Lbl_Color), labelStyle);
     swatch(3, 114);
     button(FIELD_X + 32, (short)(rowY(3) - 2), 58, 115, Tr(Str::Btn_Change), buttonStyle);
+    button(FIELD_X + 94, (short)(rowY(3) - 2), 52, IDC_APPEARANCE_PIPETTE + 1, Tr(Str::Btn_Eyedropper), buttonStyle);
     slider(4, 157, Tr(Str::Lbl_HeaderLabel), 126, 127);
 
     // Page 3: icons, all per Corral
@@ -1801,6 +1882,7 @@ void CorralWindow::ShowAppearanceDialog()
     text(LABEL_X, rowY(2), LABEL_W, 160, Tr(Str::Lbl_Tint), labelStyle);
     swatch(2, 118);
     button(FIELD_X + 32, (short)(rowY(2) - 2), 58, 119, Tr(Str::Btn_Change), buttonStyle);
+    button(FIELD_X + 94, (short)(rowY(2) - 2), 52, IDC_APPEARANCE_PIPETTE + 2, Tr(Str::Btn_Eyedropper), buttonStyle);
     slider(3, 161, Tr(Str::Lbl_TintStrength), 120, 121);
     slider(4, 162, Tr(Str::Lbl_Horiz), 130, 131);
     slider(5, 163, Tr(Str::Lbl_Vert), 132, 133);
