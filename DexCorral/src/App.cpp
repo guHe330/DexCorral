@@ -841,7 +841,11 @@ void App::RepinBand(CorralWindow *newTop)
     // first one processed on top.
     auto sink = [](CorralWindow *c)
     {
-        if (c && c->GetHWND())
+        // A Corral with a dialog of its own open (Windows disables the owner of
+        // a modal one) stays put: sinking it would pull the dialog down with it,
+        // behind every window, and take its place in front away. It cannot rise
+        // meanwhile (blockRaise), and it is pinned again once the dialog closes
+        if (c && c->GetHWND() && IsWindowEnabled(c->GetHWND()))
             SetWindowPos(c->GetHWND(), HWND_BOTTOM, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     };
